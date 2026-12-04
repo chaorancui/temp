@@ -218,6 +218,93 @@ VNote 不仅仅是一个简单的 Markdown 编辑器。通过提供**笔记管�
 
   :large_blue_diamond: code：`:large_blue_diamond:`
 
+### Callouts 标注框
+
+“标注框”是一类语义化强调块，在 Obsidian 中称为 **Callouts**，在 GitHub 上称为 **Alerts**，而更通用的技术术语是 **Admonitions**。它们共享相似的 `> [!类型]` 语法，但支持的功能深度和生态各有不同。
+
+**一、Obsidian Callouts：功能最完整的实现**
+
+Obsidian 自 v0.14.0 版本起原生支持 Callouts，是目前功能最丰富的实现方案。
+
+1、基本语法
+
+在引用块（`>`）的第一行使用 `[!类型]` 即可创建标注框：
+
+```markdown
+> [!info] 这是自定义标题
+> 这是一个标注块，内部支持 **Markdown**、[[内部链接]] 和 ![[嵌入文件]]。
+```
+
+2、内置类型一览
+
+Obsidian 默认提供了 **12 种**类型，每种都有不同的颜色和图标，并且许多类型带有别名（不区分大小写）：
+
+| 类型         | 别名               | 默认外观特征     |
+| :----------- | :----------------- | :--------------- |
+| **note**     | -                  | 蓝色，铅笔图标   |
+| **abstract** | summary, tldr      | 青色，剪贴板图标 |
+| **info**     | todo               | 蓝色，信息图标   |
+| **tip**      | hint, important    | 青色，火焰图标   |
+| **success**  | check, done        | 绿色，对勾图标   |
+| **question** | help, faq          | 黄色，问号图标   |
+| **warning**  | caution, attention | 橙色，警告图标   |
+| **failure**  | fail, missing      | 红色，X 图标     |
+| **danger**   | error              | 红色，闪电图标   |
+| **bug**      | -                  | 红色，虫子图标   |
+| **example**  | -                  | 紫色，列表图标   |
+| **quote**    | cite               | 灰色，引号图标   |
+
+任何无法识别的类型，默认都会回退为 **note** 样式。
+
+3、进阶用法
+
+- **自定义标题**：直接在类型后写文字即可，标题也支持 Markdown。甚至可以省略正文，只保留标题。
+- **可折叠**：在类型后紧跟 `+`（默认展开）或 `-`（默认折叠），即可创建可折叠的标注框。
+- **嵌套**：Callouts 可以多层嵌套，只需在内部 Callout 的每一行前多加一个 `>` 即可。
+
+4、深度自定义
+
+Obsidian 允许通过 CSS 代码片段或第三方插件彻底重定义标注框的外观。自定义的核心是创建一个带有特定 `data-callout` 属性的 CSS 块，并调整相关的 CSS 变量：
+
+```css
+.callout[data-callout="my-custom-type"] {
+  --callout-color: #8a2be2; /* 背景色 */
+  --callout-icon: lucide-rocket; /* Lucide 图标 ID */
+  /* --callout-icon: '<svg>...</svg>'; 也可以直接使用 SVG */
+}
+```
+
+定义后，就可以通过 `> [!my-custom-type]` 来使用这个自定义标注框了。
+
+**二、GitHub Alerts：简洁但受限的官方实现**
+
+GitHub 的 Alerts 功能语法与 Obsidian 相似，但仅支持**五种**固定类型，且**不支持**自定义标题、折叠或自定义样式。
+
+**支持的 5 种类型**：
+
+- `> [!NOTE]`：一般性信息。
+- `> [!TIP]`：有用的建议或技巧。
+- `> [!IMPORTANT]`：关键信息。
+- `> [!WARNING]`：需要立即注意的紧急信息。
+- `> [!CAUTION]`：可能导致负面后果的风险操作。
+
+GitHub Alerts 的设计哲学是**开箱即用、跨仓库通用**，代价是牺牲了灵活性。它适合在 README 或 Issue 中快速添加标准化的提示块，但无法做出个性化的视觉效果。
+
+**三、其他支持 Admonitions 的生态**
+
+`> [!TYPE]` 语法正逐渐成为跨平台的“准标准”，许多工具和静态站点生成器都提供了兼容支持。
+
+| 生态 / 工具                  | 语法风格                 | 关键特点                                                                                                                                                   |
+| :--------------------------- | :----------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **markdown-it-admonitions**  | `> [!type]` 或 `:::type` | 一个流行的 JS 插件，可让 `markdown-it` 解析器同时支持 **Obsidian 风格**和 **Docusaurus 风格**的标注框，便于在自定义项目中实现兼容。                        |
+| **Python-Markdown / MkDocs** | `!!! type "标题"`        | 基于 Python 的经典语法，使用 `!!!` 开头，后跟类型和缩进内容。MkDocs 的 Material 主题对此有精美的视觉支持，并可用 `???` 创建可折叠版本。                    |
+| **MyST Markdown**            | `{note}` 等指令          | 主要用于科学计算出版（Jupyter Book 等），使用类似 `{note}` 的**指令**语法。它兼容 GitHub 的 `> [!NOTE]` 语法，但仅转换 note、important、warning 三种类型。 |
+| **Pandoc / Quarto**          | `{.callout-note}` 类     | 在 Pandoc 或 Quarto 文档中，通常通过为 `Div` 块添加特定的 CSS 类（如 `{.callout-tip}`）来实现标注框效果，样式由输出格式决定。                              |
+
+**四、总结与选择建议**
+
+总的来说，如果你主要在 **Obsidian** 中写作，**Callouts** 是最强大、最自然的选择，充分利用其折叠、嵌套和深度自定义能力，可以极大丰富笔记的表达力。如果文档需要发布到 **GitHub**，则应使用其原生支持的 **Alerts** 语法以保证兼容性，但需接受其功能上的限制。对于**自定义项目或静态站点**，可以考虑引入 `markdown-it-admonitions` 这类插件，在获得 Obsidian 式便利的同时，保持对多种语法风格的支持。
+
 ### Unicode
 
 在 Markdown 中，可以通过直接输入 Unicode 字符的编号来显示特定字符。方法如下：
