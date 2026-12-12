@@ -300,11 +300,17 @@ sshpass -p '密码' ssh 用户名@主机
 
 ### 公钥写入 administrators_authorized_keys
 
-`C:\ProgramData\ssh\administrators_authorized_keys` 这个文件创建通用步骤：
+公钥在 Windows 的两处位置
 
-C:\Users\c00619335\Downloads\sshkey
+| 层级     | 路径                                                | 作用                                                                         |
+| -------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 用户级   | `C:\Users\c00619335\.ssh\authorized_keys`           | 普通用户登录用                                                               |
+| 管理员级 | `C:\ProgramData\ssh\administrators_authorized_keys` | 管理员账户登录用（Windows OpenSSH 默认 Match Group administrators 指向这里） |
 
-> 前提：以管理员身份打开 PowerShell（开始菜单右键 → 终端(管理员)）。
+> [!WARNING]
+>
+> 1. 管理员账户只用 administrators_authorized_keys，会忽略用户目录下的 authorized_keys；写两处是为了同时覆盖“管理员登录”和“普通用户登录/该 Match 被改掉”两种情况。
+> 2. 管理员文件还有个硬性要求：ACL 只能是 SYSTEM + Administrators，且关闭继承，否则 sshd 会拒绝读取。
 
 **1) 在 Windows 上创建脚本文件**
 **方法 A**：记事本（最简单）
