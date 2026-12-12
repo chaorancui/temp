@@ -2892,7 +2892,7 @@ ssh -N dsh-web
 - `HostName`：远程服务器地址。
 - `User`：登录用户。
 - `Port`：SSH 端口。
-- `LocalForward`：配置本地端口转发。
+- `LocalForward`：配置本地端口转发。候选：`LocalForward / RemoteForward / DynamicForward`
 - `ServerAliveInterval`：每隔 60 秒发送一次保活消息。
 - `ServerAliveCountMax`：连续三次未收到响应后断开。
 - `ExitOnForwardFailure`：转发监听建立失败时退出。
