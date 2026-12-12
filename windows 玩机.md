@@ -298,6 +298,156 @@ Restart-Service sshd
 sshpass -p '密码' ssh 用户名@主机
 ```
 
+### 公钥写入 administrators_authorized_keys
+
+`C:\ProgramData\ssh\administrators_authorized_keys` 这个文件创建通用步骤：
+
+C:\Users\c00619335\Downloads\sshkey
+
+> 前提：以管理员身份打开 PowerShell（开始菜单右键 → 终端(管理员)）。
+
+**1) 在 Windows 上创建脚本文件**
+**方法 A**：记事本（最简单）
+
+1. Win + R → 输入 notepad → 回车
+2. 把下面的脚本内容粘贴进去
+3. Ctrl + Shift + S 另存为：
+   - 位置：Downloads 文件夹
+   - 文件名："setup-admin-authorized-keys.ps1"（带英文双引号，强制 .ps1，防止变成 .txt）
+   - 保存类型：所有文件
+   - 编码：UTF-8
+4. 确认文件名是 .ps1，不是 .ps1.txt
+
+**方法 B**：先建空文件再编辑
+
+```powershell
+$p = "$env:USERPROFILE\Desktop\setup-admin-authorized-keys.ps1"
+notepad $p
+```
+
+然后粘贴、保存。
+
+**2) 脚本内容**
+
+```powershell
+[CmdletBinding()]
+param(
+    [string]$PubKeyPath = '',
+    [switch]$NoRestart
+)
+
+$ErrorActionPreference = 'Stop'
+
+$principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    Write-Error 'Run this script in an elevated (Administrator) PowerShell.'
+    exit 1
+}
+
+$pub = if ($PubKeyPath -and (Test-Path $PubKeyPath)) {
+    ([IO.File]::ReadAllText((Resolve-Path $PubKeyPath))).Trim()
+} else {
+    'ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQCsbBloOSL6yNn+jRTjS9zl8PKw4sWE5hHTKQTHYrLlzwGyuNzM6bAkxueKDPlzgEtdx9T99ejfea/tRVUYN1miIncBvpIbQ84jwQaCn0wLkaXRpKrXgz/EcrbCPtma9xQ77tOpdqTsjCaMizxFCZ8EQNOsQUwHTRsGQn0zjvBK+cq8VH8hbcuEMEBFF/hc9OwykAap8qDZ5bAOJtEOO9V6oQ+Q21oIRCVbzWhctCv7AINrImK8YRTWBPDUakpJ+c5XIrpdvkAKtOowGV/VxoyMgYK3lAE0FvfR9ETWu2fWgCwf4uANK+my+LgA/rTgAeafhIm1Iyg5TXLxeKuz+UZZq5V++YMZT2uftiTWdblORmDnnUCVxzWuTiLhOMe+VJXABUNCdwWKAwKApfEJES0l83Ri8XRR1U3dKBsgpqcSS4kRt69bsy7xW76vWGR6L8tYmvDzUfQQNCwVlPqPjt+KiALyxu4Psrv18atgdfkwOS0cyI2QNKT5KadlxHg2B8U= c00619335_ssh_1'
+}
+if (-not $pub.StartsWith('ssh-')) { Write-Error 'Public key looks invalid.'; exit 1 }
+
+$dir = Join-Path $env:ProgramData 'ssh'
+$file = Join-Path $dir 'administrators_authorized_keys'
+
+if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+if (-not (Test-Path $file)) { [IO.File]::WriteAllText($file, '', [Text.Encoding]::ASCII) }
+
+$current = [IO.File]::ReadAllText($file)
+if ($current.Length -gt 0 -and -not $current.EndsWith("`n")) {
+    [IO.File]::AppendAllText($file, "`r`n", [Text.Encoding]::ASCII)
+    $current += "`r`n"
+}
+if ($current -notmatch [regex]::Escape($pub)) {
+    [IO.File]::AppendAllText($file, $pub + "`r`n", [Text.Encoding]::ASCII)
+    Write-Host '[+] Public key appended.'
+} else {
+    Write-Host '[=] Public key already present.'
+}
+
+icacls $file /inheritance:r /grant '*S-1-5-18:F' /grant '*S-1-5-32-544:F' | Out-Null
+Write-Host '[+] ACL set: SYSTEM + Administrators only.'
+
+$config = Join-Path $dir 'sshd_config'
+if ((Test-Path $config) -and -not (Select-String -Path $config -Pattern 'administrators_authorized_keys' -Quiet)) {
+    Write-Warning 'sshd_config has no administrators_authorized_keys Match block; admin logins may use .ssh/authorized_keys instead.'
+}
+
+$service = Get-Service -Name sshd -ErrorAction SilentlyContinue
+if (-not $service) {
+    Write-Warning 'sshd service not found. Install OpenSSH Server first:'
+    Write-Warning '  Add-WindowsCapability -Online -Name OpenSSH.Server~~~~0.0.1.0'
+} elseif (-not $NoRestart) {
+    Restart-Service sshd
+    Write-Host '[+] sshd restarted.'
+}
+
+Write-Host ''
+Write-Host "=== $file ==="
+Get-Content -Path $file
+Write-Host ''
+Write-Host '=== ACL ==='
+icacls $file
+Write-Host ''
+Write-Host 'Done.'
+```
+
+**3) 怎么执行**
+
+1. Win + X → 终端(管理员) / Windows PowerShell(管理员)
+2. 进入脚本所在目录：
+   `cd $env:USERPROFILE\Downloads`
+3. 运行（绕过执行策略限制）：
+   `powershell -ExecutionPolicy Bypass -File .\setup-admin-authorized-keys.ps1`
+   - 若提示“脚本被阻止”：先 `Unblock-File .\setup-admin-authorized-keys.ps1`
+   - 若已在 PowerShell 里：`Set-ExecutionPolicy -Scope Process Bypass; .\setup-admin-authorized-keys.ps1`
+
+**4) 预期输出**
+
+```log
+[+] Public key appended.
+[+] ACL set: SYSTEM + Administrators only.
+[+] sshd restarted.
+
+=== C:\ProgramData\ssh\administrators_authorized_keys ===
+ssh-rsa AAAA...Hg2B8U= c00619335_ssh_1
+
+=== ACL ===
+C:\ProgramData\ssh\administrators_authorized_keys NT AUTHORITY\SYSTEM:(F)
+                                                  BUILTIN\Administrators:(F)
+Done.
+```
+
+然后验证登陆：
+
+```bash
+ssh -i ~/.ssh/id_rsa_ssh_1 -o IdentitiesOnly=yes <用户>@<那台Win的IP> whoami
+```
+
+可选参数
+
+- 用现成的 .pub 文件：`.\setup-admin-authorized-keys.ps1 -PubKeyPath C:\path\id_rsa_ssh_1.pub`
+- 先不重启 sshd：-NoRestart
+- 非管理员运行会直接报错退出（脚本内置检查）。
+
+小提示：脚本内嵌的就是公钥（不敏感）；私钥始终只在 Linux 上，不要拷到 Windows。
+
+**常见坑（务必对照）**
+
+| 现象                                           | 原因/处理                                                                   |
+| ---------------------------------------------- | --------------------------------------------------------------------------- |
+| 写了但还是 Permission denied                   | ACL 不对：必须 /inheritance:r + 仅 SYSTEM/Administrators；或没重启 sshd     |
+| 文件名叫 administrators_authorized_keys.txt    | 记事本自动加 .txt；用 PowerShell 建，或在资源管理器关掉“隐藏已知扩展名”核对 |
+| 找不到 C:\ProgramData\ssh                      | ProgramData 是隐藏目录；用 %ProgramData% 或直接输入完整路径                 |
+| 中文系统 icacls ... /grant Administrators 失败 | 用 SID：*S-1-5-32-544（Administrators）、*S-1-5-18（SYSTEM）                |
+| 密钥行里有换行/多行                            | 必须一行；用 -Raw).Trim() 去掉首尾空白                                      |
+| 普通（非管理员）账户                           | 这个文件不生效，应写到 C:\Users\<用户>\.ssh\authorized_keys                 |
+| 看失败原因                                     | 事件查看器 → 应用程序和服务日志 → OpenSSH，或 C:\ProgramData\ssh\logs\|     |
+
 ## 日常使用问题
 
 ### 文件夹无法删除
