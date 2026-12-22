@@ -1049,8 +1049,18 @@ git log [<options>] [<revision range>] [[\--] <path>…]
 - 创建一个新分支并切换到该新分支
 
   ```bash
-  git switch -c <branchName>
+  git switch -c <branch_name>
+
+  git switch -c <branch_name> --track <remote_branch_name>
+  # 先建分支，再设上游
+  git switch -c br_local
+  git branch --set-upstream-to=osc-cr/br_hisi_wt_hiaione_v200_dev
+  # 老写法
+  git checkout -b br_local osc-cr/br_hisi_wt_hiaione_v200_dev
   ```
+
+  - `-c <本地分支>`：新建一个本地分支
+  - `--track <远端分支>`：以这个远端跟踪分支为起点/上游
 
 - 以一个提交 commit 来创建一个分支
 
