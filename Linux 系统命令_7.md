@@ -988,6 +988,617 @@ export RIPGREP_CONFIG_PATH="$HOME/.ripgreprc"
 --glob=!node_modules
 ```
 
+# fd 使用手册
+
+> `fd` 是一个简单、快速、用户友好的 `find` 替代品（Rust 编写），默认使用正则匹配文件名，自动遵守 `.gitignore` 规则，跳过隐藏文件和目录，并支持多线程并行遍历。
+
+`fd` 与 `rg` 的分工：
+
+| 工具 | 作用                                       |
+| ---- | ------------------------------------------ |
+| `fd` | 按**文件名 / 路径**查找文件（替代 `find`） |
+| `rg` | 在文件**内容**中搜索文本（替代 `grep`）    |
+
+## 安装
+
+1. Linux
+
+   ```bash
+   # Debian / Ubuntu（注意：二进制名为 fdfind）
+   sudo apt update
+   sudo apt install fd-find
+   # 让命令名变成 fd（任选一种）
+   ln -s "$(which fdfind)" ~/.local/bin/fd   # 需确保 ~/.local/bin 在 PATH 中
+   alias fd=fdfind
+
+   # Arch Linux
+   sudo pacman -S fd
+   # Fedora
+   sudo dnf install fd-find
+   # Alpine
+   sudo apk add fd
+   # openSUSE
+   sudo zypper in fd
+   ```
+
+2. Windows
+   - 包管理工具
+
+     ```powershell
+     # Scoop
+     scoop install fd
+     # Chocolatey
+     choco install fd
+     # Winget
+     winget install sharkdp.fd
+     ```
+
+   - 二进制程序安装
+
+     直接从 GitHub Releases 下载预编译二进制：
+     <https://github.com/sharkdp/fd/releases>
+
+3. macOS
+
+   ```bash
+   brew install fd
+   # 或
+   port install fd
+   ```
+
+4. 源码安装
+
+   ```bash
+   cargo install fd-find
+   ```
+
+> Debian / Ubuntu 上包名是 `fd-find`，安装后命令叫 `fdfind`，因为 `fd` 这个名字已被另一个包占用。
+
+## 基本语法
+
+```bash
+fd [OPTIONS] [pattern] [path]...
+```
+
+- `pattern`：搜索模式，默认是**正则表达式**，只匹配**文件名**（不含路径）；可省略，省略时列出所有结果
+- `path`：搜索的根目录，默认当前目录；可以指定多个；必须写在 `pattern` 之后
+- 选项可以放在命令行任意位置（`-x` / `-X` 之后的参数除外，见下文）
+
+## 常用命令示例
+
+1. **基础搜索**
+
+   ```bash
+   # 在当前目录递归查找文件名包含 netfl 的条目（正则、smart case）
+   fd netfl
+
+   # 在指定目录中搜索
+   fd passwd /etc
+
+   # 文件名以 x 开头、以 rc 结尾
+   fd '^x.*rc$' /etc
+
+   # 列出当前目录下所有条目（相当于遵守忽略规则的 ls -R）
+   fd
+
+   # 列出指定目录下的所有条目（必须给一个通配 pattern，如 . 或 ^）
+   fd . src/
+
+   # 搜索以 - 开头的名字（用 -- 结束选项解析）
+   fd -- '-pattern'
+   ```
+
+2. **正则 vs Glob vs 固定字符串**
+
+   ```bash
+   # 默认：正则匹配（Rust regex 语法）
+   fd '^[a-z]+\.py$'
+
+   # Glob 匹配（更接近 shell 通配符）
+   fd -g '*.py'
+   fd -g 'test_*.py'
+   fd -g 'libc.so' /usr
+
+   # 对完整路径匹配（配合 -p 时 ** 可跨目录匹配）
+   fd -p '.*/lesson-\d+/[a-z]+\.(jpg|png)'
+   fd -u -p -g '**/.git/config'
+
+   # 固定字符串（不解析正则元字符，子串匹配）
+   fd -F 'foo.bar'
+
+   # 精确匹配整个文件名（不是子串）
+   fd --exact 'README.md'
+
+   # 追加必须同时满足的模式（较新版本）
+   fd test --and 'py'
+   ```
+
+3. **大小写控制**
+
+   ```bash
+   # 默认 smart case：pattern 全小写时忽略大小写；含大写字母时区分大小写
+   fd readme
+
+   # 强制忽略大小写
+   fd -i README
+
+   # 强制区分大小写
+   fd -s README
+   ```
+
+4. **按扩展名过滤**
+
+   ```bash
+   # 查找所有 Markdown 文件
+   fd -e md
+
+   # 多个扩展名
+   fd -e h -e cpp
+
+   # 扩展名 + 文件名关键字
+   fd -e rs mod
+
+   # 只找文件（-e 默认也会匹配目录，用 -t f 限制）
+   fd -tf -e log
+
+   # 查找没有扩展名的文件
+   fd '^[^.]+$'
+   ```
+
+5. **按文件类型过滤（-t）**
+
+   | 参数                           | 类型             | 示例     |
+   | ------------------------------ | ---------------- | -------- |
+   | `-t f` / `--type file`         | 普通文件         | `fd -tf` |
+   | `-t d` / `--type directory`    | 目录             | `fd -td` |
+   | `-t l` / `--type symlink`      | 符号链接         | `fd -tl` |
+   | `-t x` / `--type executable`   | 可执行文件       | `fd -tx` |
+   | `-t e` / `--type empty`        | 空文件或空目录   | `fd -te` |
+   | `-t s` / `--type socket`       | socket           | `fd -ts` |
+   | `-t p` / `--type pipe`         | 命名管道（FIFO） | `fd -tp` |
+   | `-t b` / `--type block-device` | 块设备           | `fd -tb` |
+   | `-t c` / `--type char-device`  | 字符设备         | `fd -tc` |
+
+   ```bash
+   # 多个 -t 是"或"关系：同时列出普通文件和符号链接
+   fd -tf -tl
+
+   # 空文件 / 空目录
+   fd -te -tf
+   fd -te -td
+   ```
+
+6. **排除文件或目录**
+
+   ```bash
+   # 排除 *.bak
+   fd -E '*.bak'
+
+   # 排除 node_modules 目录
+   fd -E node_modules
+
+   # 搜索隐藏文件但排除 .git
+   fd -H -E .git
+
+   # 排除挂载目录
+   fd -E /mnt/external-drive
+
+   # 排除（直接）包含指定条目的目录，例如跳过包含 .git 的仓库目录（较新版本）
+   fd --ignore-contain .git
+   ```
+
+7. **隐藏文件 / 忽略规则控制**
+
+   ```bash
+   # 搜索隐藏文件和目录（以 . 开头）
+   fd -H pre-commit
+   fd --hidden pre-commit
+
+   # 不遵守 .gitignore / .ignore / .fdignore 等忽略规则
+   fd -I num_cpu
+   fd --no-ignore num_cpu
+
+   # 搜索所有文件：等价于 -H -I
+   fd -u
+
+   # 只禁用 git 相关忽略规则，其它忽略规则仍生效
+   fd --no-ignore-vcs
+
+   # 不继承父目录中的 ignore 规则
+   fd --no-ignore-parent
+
+   # 不在 git 仓库中也应用 .gitignore 规则
+   fd --no-require-git
+
+   # 额外指定一个自定义 ignore 文件（.gitignore 格式）
+   fd --ignore-file .myignore
+   ```
+
+8. **目录遍历控制**
+
+   ```bash
+   # 限制最大深度
+   fd -d 2 -e md
+
+   # 最小深度 / 精确深度
+   fd --min-depth 2
+   fd --exact-depth 2
+
+   # 匹配到目录后不再进入该目录（类似 find -prune）
+   fd --prune -td -g build
+
+   # 跟随符号链接（默认不进入符号链接目录）
+   fd -L
+
+   # 不跨越文件系统 / 挂载点
+   fd --one-file-system
+   fd --mount
+   fd --xdev
+
+   # 线程数（默认 CPU 核心数）
+   fd -j 4
+
+   # 只取前 N 个结果 / 只取第一个
+   fd --max-results 5
+   fd -1
+
+   # 静默模式：不输出，有结果退出码为 0，否则为 1（脚本中常用）
+   fd -q pattern
+   fd --has-results pattern
+   ```
+
+9. **按大小 / 时间 / 属主过滤**
+
+   ```bash
+   # 大小过滤（格式：<+-><NUM><UNIT>）
+   # + 表示 >=，- 表示 <=
+   fd -S +10M
+   fd -S -100k
+   fd -S 500b
+
+   # 最近修改过的文件（时长：10h、1d、2weeks、35min 等）
+   fd --changed-within 2weeks
+   fd --newer 2025-01-01
+   fd --changed-after 7d
+
+   # 修改时间早于某个时间点
+   fd --changed-before 2weeks
+   fd --older 2025-01-01
+
+   # 按属主 / 属组过滤
+   fd -o john
+   fd --owner :students
+   fd --owner '!john:students'   # 排除 john 拥有的、students 组的文件
+   ```
+
+   大小单位：`b`、`k`、`m`、`g`、`t`（十进制），`ki`、`mi`、`gi`、`ti`（二进制）；不区分大小写。
+
+   时间参数支持：时长（`10h`、`1d`、`2weeks`、`P5D`）、日期（`YYYY-MM-DD`）、日期时间（`YYYY-MM-DD HH:MM:SS`）、RFC3339、Unix 时间戳（`@1704067200`）。
+
+10. **对搜索结果执行命令（-x / -X）**
+
+    ```bash
+    # -x：对每个结果执行一次命令（并行），--threads=1 可改为串行
+    fd -e zip -x unzip
+
+    # 对每个 .h / .cpp 文件执行 clang-format -i
+    fd -e h -e cpp -x clang-format -i
+
+    # 将 jpg 转为 png（{} 与 {.} 是占位符）
+    fd -e jpg -x convert {} {.}.png
+
+    # -X：只启动一次命令，把所有结果作为参数传入
+    fd -g 'test_*.py' -X vim
+    fd -e rs -X wc -l
+
+    # 找文件后交给 rg 搜内容
+    fd -e cpp -e cxx -e h -e hpp -X rg 'std::cout'
+
+    # 并行计算每个文件的 md5
+    fd -tf -x md5sum > file_checksums.txt
+
+    # 限制每次 -X 传入的参数数量（注意写在 -X 之前）
+    fd -e rs --batch-size 100 -X wc -l
+    ```
+
+    **占位符（`-x` / `-X` / `--format` 通用）**
+
+    | 占位符 | 含义                   | 示例（路径 `documents/images/party.jpg`） |
+    | ------ | ---------------------- | ----------------------------------------- |
+    | `{}`   | 完整路径（相对或绝对） | `documents/images/party.jpg`              |
+    | `{.}`  | 去掉扩展名的路径       | `documents/images/party`                  |
+    | `{/}`  | 文件名（basename）     | `party.jpg`                               |
+    | `{//}` | 父目录                 | `documents/images`                        |
+    | `{/.}` | 去掉扩展名的文件名     | `party`                                   |
+    - 如果命令中不含占位符，`fd` 会自动在末尾补一个 `{}`
+    - `-x` / `-X` 之后的参数都属于要执行的命令，**建议把 `-x` / `-X` 放在最后**；如果后面还想写 `fd` 的参数，用 `\;` 结束命令模板（如 `fd -x echo \; pattern path`）
+    - 占位符可能被 shell 提前展开，必要时加引号（如 `"{}"`）
+
+11. **输出格式控制**
+
+    ```bash
+    # 文件名以 NUL 分隔（配合 xargs -0，安全处理含空格/换行的文件名）
+    fd -0 -e rs
+
+    # 输出绝对路径
+    fd -a -e md
+
+    # 详细列表格式（类似 ls -l）
+    fd -l -e log
+
+    # 自定义输出格式（模板占位符同 -x）
+    fd -e md --format '{/.}'
+    fd -e md --format '{}'
+
+    # 颜色控制：auto（默认）/ always / never
+    fd --color always -e py
+    fd -c never -e py
+
+    # 输出带超链接（终端支持时）
+    fd --hyperlink -e md
+
+    # 去掉以 ./ 开头的相对路径前缀
+    fd --strip-cwd-prefix -0 -e md
+    ```
+
+12. **管道与组合使用**
+
+    ```bash
+    # 配合 xargs -0 统计行数
+    fd -0 -e rs | xargs -0 wc -l
+
+    # 对 fd 找到的文件调用 rg 搜索内容
+    fd -0 -e py | xargs -0 rg -n 'TODO'
+
+    # 以树形展示
+    fd -e rs | tree --fromfile
+
+    # 作为 fzf 的输入源
+    export FZF_DEFAULT_COMMAND='fd --type file --hidden --follow --exclude .git'
+    ```
+
+13. **删除文件（⚠️ 危险操作）**
+
+    ```bash
+    # 先不带 rm 确认结果
+    fd -H '^\.DS_Store$' -tf
+
+    # 确认无误后再删除；建议用 -i 交互确认
+    fd -H '^\.DS_Store$' -tf -X rm -i
+    fd -H '^\.DS_Store$' -tf -X rm
+
+    # 删除目录需要 -r
+    fd -td -g 'build' -X rm -r
+    ```
+
+    > `fd ... -X rm -r` 在目录嵌套同名时可能因删除顺序产生竞态报错（如 `foo/bar/foo`），属正常现象。
+
+## 选项速查表
+
+**匹配控制**
+
+| 选项                             | 说明                             |
+| -------------------------------- | -------------------------------- |
+| `-g PATTERN` / `--glob`          | 使用 glob 匹配（默认是正则）     |
+| `--regex`                        | 使用正则匹配（默认）             |
+| `-F PATTERN` / `--fixed-strings` | 固定字符串，子串匹配             |
+| `--exact`                        | 精确匹配整个文件名（或完整路径） |
+| `-i` / `--ignore-case`           | 忽略大小写                       |
+| `-s` / `--case-sensitive`        | 区分大小写                       |
+| `-p` / `--full-path`             | 对完整路径匹配                   |
+| `--and PATTERN`                  | 追加必须同时满足的模式（可多次） |
+
+**过滤控制**
+
+| 选项                          | 说明                                                               |
+| ----------------------------- | ------------------------------------------------------------------ |
+| `-e EXT` / `--extension`      | 按扩展名过滤（可多次）                                             |
+| `-t TYPE` / `--type`          | 按类型过滤（可多次，或关系）                                       |
+| `-E GLOB` / `--exclude`       | 排除匹配该 glob 的条目（可多次）                                   |
+| `--ignore-file PATH`          | 额外指定 ignore 文件                                               |
+| `--ignore-contain NAME`       | 跳过包含指定条目的目录                                             |
+| `-S SIZE` / `--size`          | 按文件大小过滤                                                     |
+| `--changed-within TIME`       | 修改时间晚于指定时间/时长（别名 `--newer`、`--changed-after`）     |
+| `--changed-before TIME`       | 修改时间早于指定时间/时长（别名 `--older`、`--change-older-than`） |
+| `-o USER[:GROUP]` / `--owner` | 按用户/属组过滤，`!` 前缀表示排除                                  |
+| `-H` / `--hidden`             | 包含隐藏文件和目录                                                 |
+| `-I` / `--no-ignore`          | 不遵守 ignore 规则                                                 |
+| `-u` / `--unrestricted`       | 等价于 `-H -I`                                                     |
+| `--no-ignore-vcs`             | 只禁用 git 相关忽略规则                                            |
+| `--no-ignore-parent`          | 不继承父目录 ignore 规则                                           |
+| `--no-require-git`            | 非 git 仓库也应用 git 忽略规则                                     |
+
+**遍历控制**
+
+| 选项                                       | 说明                         |
+| ------------------------------------------ | ---------------------------- |
+| `-d NUM` / `--max-depth`                   | 最大搜索深度                 |
+| `--min-depth NUM`                          | 最小搜索深度                 |
+| `--exact-depth NUM`                        | 精确深度                     |
+| `--prune`                                  | 不进入已匹配的目录           |
+| `-L` / `--follow`                          | 跟随符号链接                 |
+| `--one-file-system` / `--mount` / `--xdev` | 不跨文件系统                 |
+| `-j NUM` / `--threads`                     | 线程数                       |
+| `--max-results NUM`                        | 最多返回 N 个结果            |
+| `-1`                                       | 等价于 `--max-results=1`     |
+| `-q` / `--quiet` / `--has-results`         | 静默，用退出码表示是否有结果 |
+
+**输出控制**
+
+| 选项                     | 说明                               |
+| ------------------------ | ---------------------------------- |
+| `-0` / `--print0`        | 用 NUL 分隔结果（配合 `xargs -0`） |
+| `-a` / `--absolute-path` | 输出绝对路径                       |
+| `-l` / `--list-details`  | 类似 `ls -l` 的详细信息            |
+| `--format FMT`           | 自定义输出模板                     |
+| `-c WHEN` / `--color`    | 颜色：`auto` / `always` / `never`  |
+| `--hyperlink[=WHEN]`     | 输出终端超链接                     |
+| `--strip-cwd-prefix`     | 去掉路径开头的 `./`                |
+
+**执行与批处理**
+
+| 选项                      | 说明                         |
+| ------------------------- | ---------------------------- |
+| `-x CMD` / `--exec`       | 对每个结果并行执行命令       |
+| `-X CMD` / `--exec-batch` | 只启动一次命令，传入所有结果 |
+| `--batch-size NUM`        | 限制 `-X` 单次传入的参数个数 |
+
+**其他**
+
+| 选项                           | 说明                            |
+| ------------------------------ | ------------------------------- |
+| `-C PATH` / `--base-directory` | 切换工作目录后再搜索            |
+| `--search-path PATH`           | 用选项方式指定搜索路径          |
+| `--show-errors`                | 显示权限不足等文件系统错误      |
+| `-h` / `--help`                | 简明帮助；`--help` 查看详细帮助 |
+| `-V` / `--version`             | 显示版本                        |
+
+> 部分选项（如 `-F`、`--exact`、`--format`、`--and`、`--ignore-contain`、`-1`、`--batch-size`）是较新版本才加入的，老版本可能不支持；可用 `fd --version` 确认版本。
+
+## 正则语法速查（默认引擎）
+
+`fd` 默认使用 Rust `regex` 正则引擎（与 `rg` 默认引擎相同）：
+
+| 语法                     | 含义                   |
+| ------------------------ | ---------------------- |
+| `.`                      | 任意字符（不含换行）   |
+| `\w` / `\d` / `\s`       | 单词字符 / 数字 / 空白 |
+| `^` / `$`                | 行首 / 行尾            |
+| `\b` / `\B`              | 词边界 / 非词边界      |
+| `[abc]`                  | 字符类                 |
+| `(foo\|bar)`             | 或                     |
+| `foo*` / `foo+` / `foo?` | 量词                   |
+| `foo{2,4}`               | 重复次数               |
+| `(?i)`                   | 内联忽略大小写         |
+| `(?s)`                   | 内联 dot-all 模式      |
+
+> 正则默认匹配的是**文件名**而不是完整路径；需要匹配路径请加 `-p`。正则引擎不支持 lookahead/lookbehind/backreference。
+
+## 与 find 写法对照
+
+| 任务                | find                                           | fd                          |
+| ------------------- | ---------------------------------------------- | --------------------------- |
+| 文件名包含关键字    | `find . -iname '*netfl*'`                      | `fd netfl`                  |
+| 按扩展名查找        | `find . -name '*.py'`                          | `fd -e py`                  |
+| 只查普通文件        | `find . -type f -name '*.log'`                 | `fd -tf -e log`             |
+| 只查目录            | `find . -type d -name 'src'`                   | `fd -td -g src`             |
+| 正则匹配            | `find . -iregex '.*[0-9]\.jpg$'`               | `fd '[0-9]\.jpg$'`          |
+| 正则匹配完整路径    | `find . -path './src/*.py'`                    | `fd -p -g '**/src/*.py'`    |
+| 排除目录            | `find . -path ./node_modules -prune -o -print` | `fd -E node_modules`        |
+| 限制深度            | `find . -maxdepth 2 -name '*.md'`              | `fd -d 2 -e md`             |
+| 可执行文件          | `find . -type f -executable`                   | `fd -tx`                    |
+| 空文件 / 空目录     | `find . -empty`                                | `fd -te -tf` / `fd -te -td` |
+| 大于 100MB          | `find . -size +100M`                           | `fd -S +100M`               |
+| 7 天内修改          | `find . -mtime -7`                             | `fd --changed-within 7d`    |
+| 按属主              | `find . -user root`                            | `fd -o root`                |
+| 包含隐藏 / 忽略文件 | 默认包含                                       | `fd -u`                     |
+| 对每个结果执行命令  | `find . -name '*.py' -exec wc -l {} \;`        | `fd -e py -x wc -l`         |
+| 批量执行命令        | `find . -name '*.py' -exec wc -l {} +`         | `fd -e py -X wc -l`         |
+| 安全处理特殊文件名  | `find . -print0 \| xargs -0`                   | `fd -0 ... \| xargs -0`     |
+| 删除匹配文件        | `find . -name '*.bak' -delete`                 | `fd -e bak -tf -X rm`       |
+
+## 默认开启选项
+
+根据官方文档，`fd <PATTERN>` 默认行为如下：
+
+**搜索范围**
+
+- 从当前目录开始**递归搜索**
+- 自动跳过**隐藏文件和目录**（以 `.` 开头）
+- 自动遵守 `.gitignore` / `.git/info/exclude` / 全局 gitignore / `.ignore` / `.fdignore` / 全局 fd ignore 规则
+  - 注意：只有在 git 仓库中才应用 git 相关忽略规则，除非加 `--no-require-git`
+- 默认**不进入符号链接目录**（需 `-L`）
+- 默认**只匹配文件名**，不读取文件内容（因此不受二进制文件影响）
+
+**匹配方式**
+
+- pattern 默认按**正则表达式**解释
+- 只匹配**文件名**（basename），不匹配完整路径（需 `-p`）
+- **smart case**：pattern 全小写时忽略大小写，含大写字母时区分大小写
+
+**输出与性能**
+
+- 输出到终端时自动**彩色高亮**（颜色由 `LS_COLORS` 决定，可用 `-c` 控制；支持 `NO_COLOR` 环境变量）
+- 多线程**并行遍历**（线程数默认为 CPU 核心数）
+- 输出顺序不保证（并行）；需要稳定顺序可管道 `sort`
+- 无参数调用 `fd` 时列出全部条目（受忽略规则约束）
+
+> 一句话总结：**默认是"聪明模式"** —— 正则、smart case、彩色、并行、遵守 git 忽略规则、跳过隐藏文件，适合在代码仓库里日常查找文件。想突破限制用 `-H`（隐藏）、`-I`（忽略规则）或 `-u`（两者都放开）。
+
+## 忽略文件与配置
+
+`fd` 会读取以下忽略规则：
+
+- 命令行 `-E` / `--exclude`：仅本次生效，覆盖其它忽略逻辑
+- 当前目录及子目录中的 `.fdignore`：fd 专用
+- `.ignore`：与 `rg`、`ag` 等工具共用
+- `.gitignore` / `.git/info/exclude` / 全局 gitignore：仅 git 仓库生效（`--no-require-git` 可放宽）
+- 全局 fd ignore 文件：`~/.config/fd/ignore`（Windows 为 `%APPDATA%\fd\ignore`，设置了 `XDG_CONFIG_HOME` 时为 `$XDG_CONFIG_HOME/fd/ignore`）
+- `--ignore-file PATH`：额外指定自定义 ignore 文件（优先级较低）
+
+```bash
+# ~/.config/fd/ignore 示例
+.git/
+node_modules/
+*.bak
+/mnt/external-drive
+```
+
+`fd` 没有类似 ripgrep 的环境变量配置文件，如果想持久化常用选项，可以用 alias 或 wrapper 脚本：
+
+```bash
+# ~/.bashrc 或 ~/.zshrc
+alias fd='/usr/bin/fd --no-ignore-vcs'
+# 或者
+alias f='/usr/bin/fd --hidden --exclude .git'
+```
+
+## 常见问题与注意事项
+
+1. **Ubuntu / Debian 上命令不存在？**
+   包名是 `fd-find`，安装后的可执行文件叫 `fdfind`，建立软链或别名即可：
+
+   ```bash
+   ln -s "$(which fdfind)" ~/.local/bin/fd
+   ```
+
+2. **`fd` 找不到文件？**
+   默认跳过隐藏文件和被忽略的文件，试试 `fd -u ...`；另外默认只匹配文件名，按路径匹配需要加 `-p`。
+
+3. **正则里的特殊字符被 shell 吃掉了？**
+   用单引号包住 pattern：`fd '^[A-Z][0-9]+$'`。
+
+4. **pattern 以 `-` 开头报错？**
+   用 `--` 结束选项解析：`fd -- '-pattern'`，或写成 `fd '[-]pattern'`。
+
+5. **只给路径不写 pattern 报错？**
+   pattern 在前、path 在后；想列出目录下所有内容需要给一个匹配一切的 pattern：`fd . /path` 或 `fd '^' /path`。
+
+6. **`-e` 把目录也匹配出来了？**
+   `-e` 默认同时作用于文件和目录，加 `-tf` 只保留文件。
+
+7. **`-u` 的级别和 rg 不一样**
+   `fd` 的 `-u` 等价于 `-H -I`（包含隐藏 + 忽略规则），没有 rg 的 `-uu` / `-uuu` 分级。
+
+8. **`-S` 的大小比较是包含等于的**
+   `+10M` 表示 `>= 10M`，`-100k` 表示 `<= 100k`；不加符号表示恰好等于。
+
+9. **`-x` / `-X` 后续参数都被当成命令参数**
+   把 `-x` / `-X` 放在命令最后：`fd pattern path -x echo`；或用 `\;` 结束命令模板。
+
+10. **`-x` 不能使用 shell alias / 函数**
+    shell 别名和函数不会被 `fd -x` 直接识别，可用脚本或 `bash -c` 包装：
+
+    ```bash
+    fd -e log -x bash -c 'my_func "$1"' bash
+    ```
+
+11. **`-x` 并行导致输出顺序不确定**
+    并行执行时结果顺序不固定；需要串行可加 `--threads=1`（即便串行，顺序也不保证，需要稳定排序请管道 `sort`）。
+
+12. **删除前务必先预览**
+    先运行不带 `-X rm` 的命令确认结果，再执行删除；可加 `rm -i`，删除目录用 `-X rm -r`（注意同名嵌套目录的竞态问题）。
+
 # Hash 算法
 
 ## 常见 Hash 算法及差异
