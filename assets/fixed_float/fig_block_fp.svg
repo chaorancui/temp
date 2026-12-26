@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="500" viewBox="0 0 1040 500" role="img" aria-label="块浮点与微缩放示意">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .card { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+      .card2 { fill: #f0fdf4; stroke: #86efac; stroke-width: 1.5; }
+      .h { font: 700 17px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 15px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .scale { fill: #d97706; stroke: #b45309; stroke-width: 1.5; }
+      .elem { fill: #2563eb; stroke: #1d4ed8; stroke-width: 1.5; }
+      .elem2 { fill: #7c3aed; stroke: #5b21b6; stroke-width: 1.5; }
+      .wlbl { font: 700 14px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+    </style>
+  </defs>
+  <rect class="bg" width="1040" height="500"/>
+  <text class="title" x="40" y="42">块浮点 / 微缩放：一组数共享一个缩放因子</text>
+  <text class="sub" x="40" y="68">每个元素仍可有自己的位模式，但指数/scale 只在块级别保存，显著降低存储与乘法器开销。</text>
+
+  <rect class="card" x="40" y="95" width="450" height="350" rx="12"/>
+  <text class="h" x="62" y="126">一个块（例如 32 个元素）</text>
+  <rect class="scale" x="62" y="148" width="406" height="52" rx="8"/>
+  <text class="wlbl" x="265" y="171" text-anchor="middle">共享 scale（如 E8M0）</text>
+  <text class="wlbl" x="265" y="190" text-anchor="middle">scale = 2^(E_scale - bias)</text>
+
+  <g>
+    <rect class="elem" x="62" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="113" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="164" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem2" x="215" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="266" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem2" x="317" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="368" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="419" y="228" width="44" height="44" rx="6"/>
+    <text class="wlbl" x="84" y="255" text-anchor="middle">v0</text>
+    <text class="wlbl" x="135" y="255" text-anchor="middle">v1</text>
+    <text class="wlbl" x="186" y="255" text-anchor="middle">v2</text>
+    <text class="wlbl" x="237" y="255" text-anchor="middle">v3</text>
+    <text class="wlbl" x="288" y="255" text-anchor="middle">v4</text>
+    <text class="wlbl" x="339" y="255" text-anchor="middle">v5</text>
+    <text class="wlbl" x="390" y="255" text-anchor="middle">v6</text>
+    <text class="wlbl" x="441" y="255" text-anchor="middle">v7</text>
+  </g>
+  <text class="small" x="62" y="296">… 共 k 个元素（OCP MX 规定 k=32）…</text>
+  <text class="mono" x="62" y="332">x_i = scale × v_i</text>
+  <text class="small" x="62" y="360">• 元素格式可为 FP8 / FP6 / FP4 / INT8 等</text>
+  <text class="small" x="62" y="382">• scale 通常是 2 的幂（E8M0），便于硬件移位</text>
+  <text class="small" x="62" y="404">• 与逐元素 IEEE 浮点相比，省掉每个元素的指数位</text>
+
+  <rect class="card2" x="540" y="95" width="460" height="350" rx="12"/>
+  <text class="h" x="562" y="126">把它看成“共享指数的定点乘法”</text>
+
+  <rect class="scale" x="562" y="150" width="196" height="46" rx="8"/>
+  <text class="wlbl" x="660" y="179" text-anchor="middle">块内最大指数</text>
+  <rect class="scale" x="782" y="150" width="196" height="46" rx="8"/>
+  <text class="wlbl" x="880" y="179" text-anchor="middle">共享 scale / 对齐基准</text>
+
+  <path d="M660 196 L660 220" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M880 196 L880 220" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect class="elem" x="562" y="222" width="416" height="48" rx="8"/>
+  <text class="wlbl" x="770" y="251" text-anchor="middle">尾数按指数差移位 → 变成整数尾数</text>
+
+  <path d="M770 270 L770 294" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect class="elem2" x="562" y="296" width="416" height="48" rx="8"/>
+  <text class="wlbl" x="770" y="325" text-anchor="middle">整数乘累加（MAC 阵列）</text>
+
+  <path d="M770 344 L770 368" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect class="scale" x="562" y="370" width="416" height="48" rx="8"/>
+  <text class="wlbl" x="770" y="399" text-anchor="middle">统一右移 / 左移 + 舍入 + 饱和 → 定点结果</text>
+  <text class="small" x="562" y="438">这就是“浮点输入 + 整数数据通路 + 固定移位输出”的混合模式。</text>
+
+  <text class="small" x="40" y="480">注：OCP MX 是公开的微缩放格式规范（块大小 32、共享 E8M0 scale）；llama.cpp/ggml 的 Q4_0 等块量化也采用“每 32 个元素共享一个 scale”的思路。</text>
+</svg>
