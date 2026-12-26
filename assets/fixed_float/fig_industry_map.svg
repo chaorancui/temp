@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="640" viewBox="0 0 1080 640" role="img" aria-label="数值表示与工业开源实现地图">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .h { font: 700 17px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .tag { font: 700 12px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+      .blue { fill: #2563eb; }
+      .green { fill: #059669; }
+      .orange { fill: #d97706; }
+      .purple { fill: #7c3aed; }
+      .red { fill: #dc2626; }
+      .slate { fill: #475569; }
+    </style>
+  </defs>
+  <rect class="bg" width="1080" height="640"/>
+  <text class="title" x="40" y="42">概念 → 工业标准 / 开源实现地图</text>
+  <text class="sub" x="40" y="68">看任何硬件字段时，先判断它属于哪一类表示，再去找对应的行业惯例。</text>
+
+  <rect class="card" x="40" y="100" width="320" height="160" rx="12"/>
+  <rect class="blue" x="40" y="100" width="320" height="38" rx="12"/>
+  <rect class="blue" x="40" y="122" width="320" height="16"/>
+  <text class="tag" x="60" y="125">1 · 定点数 / Q 格式</text>
+  <text class="small" x="60" y="162">• ARM CMSIS-DSP：q15 / q31 乘法与饱和</text>
+  <text class="small" x="60" y="184">• TI Q-format：Qm.n / Q15.16 记法</text>
+  <text class="small" x="60" y="206">• DSP、MCU、音频/图像定点处理</text>
+  <text class="small" x="60" y="228">• 关键动作：乘后移位 + 舍入 + 饱和</text>
+
+  <rect class="card" x="380" y="100" width="320" height="160" rx="12"/>
+  <rect class="green" x="380" y="100" width="320" height="38" rx="12"/>
+  <rect class="green" x="380" y="122" width="320" height="16"/>
+  <text class="tag" x="400" y="125">2 · 量化整数推理</text>
+  <text class="small" x="400" y="162">• TensorFlow Lite：int8 + int32 bias</text>
+  <text class="small" x="400" y="184">• gemmlowp：multiplier + shift 定点乘</text>
+  <text class="small" x="400" y="206">• ONNX Runtime / PyTorch QDQ</text>
+  <text class="small" x="400" y="228">• real ≈ scale × (q − zero_point)</text>
+
+  <rect class="card" x="720" y="100" width="320" height="160" rx="12"/>
+  <rect class="orange" x="720" y="100" width="320" height="38" rx="12"/>
+  <rect class="orange" x="720" y="122" width="320" height="16"/>
+  <text class="tag" x="740" y="125">3 · 块浮点 / 微缩放</text>
+  <text class="small" x="740" y="162">• OCP MX：k=32，共享 E8M0 scale</text>
+  <text class="small" x="740" y="184">• llama.cpp / ggml Q4_0：32 元素共享 fp16 scale</text>
+  <text class="small" x="740" y="206">• microxcaling：MX 的 PyTorch 实现</text>
+  <text class="small" x="740" y="228">• 共享指数，尾数走整数/低精度通路</text>
+
+  <rect class="card" x="40" y="285" width="320" height="160" rx="12"/>
+  <rect class="purple" x="40" y="285" width="320" height="38" rx="12"/>
+  <rect class="purple" x="40" y="307" width="320" height="16"/>
+  <text class="tag" x="60" y="310">4 · 低精度浮点</text>
+  <text class="small" x="60" y="347">• IEEE 754：FP32 / FP16 / FP64</text>
+  <text class="small" x="60" y="369">• OCP FP8：E4M3 / E5M2</text>
+  <text class="small" x="60" y="391">• BF16 / TF32 / FP4 等变体</text>
+  <text class="small" x="60" y="413">• 动态点字段：显式编码指数宽度</text>
+
+  <rect class="card" x="380" y="285" width="320" height="160" rx="12"/>
+  <rect class="red" x="380" y="285" width="320" height="38" rx="12"/>
+  <rect class="red" x="380" y="307" width="320" height="16"/>
+  <text class="tag" x="400" y="310">5 · 硬件数据通路</text>
+  <text class="small" x="400" y="347">• 浮点/低精度输入 → 指数对齐</text>
+  <text class="small" x="400" y="369">• 尾数整数化 → 整数 MAC 阵列</text>
+  <text class="small" x="400" y="391">• 统一移位 → 舍入/饱和 → 定点 s32</text>
+  <text class="small" x="400" y="413">• 输出是“某个 Q 格式的整数”</text>
+
+  <rect class="card" x="720" y="285" width="320" height="160" rx="12"/>
+  <rect class="slate" x="720" y="285" width="320" height="38" rx="12"/>
+  <rect class="slate" x="720" y="307" width="320" height="16"/>
+  <text class="tag" x="740" y="310">6 · 读硬件文档时的防坑提醒</text>
+  <text class="small" x="740" y="347">• “定点浮点数”不是标准术语</text>
+  <text class="small" x="740" y="369">• Qm.n 中 m 是否含符号位不统一</text>
+  <text class="small" x="740" y="391">• 区分“小数位宽 f”与“移位量 S”</text>
+  <text class="small" x="740" y="413">• 注意舍入模式、饱和、负移位</text>
+
+  <rect class="card" x="40" y="475" width="1000" height="105" rx="12" style="fill:#f8fafc"/>
+  <text class="h" x="62" y="507">一句话记忆</text>
+  <text class="small" x="62" y="534">定点数：小数点固定，精度固定、范围有限；浮点数：小数点随指数移动，范围大、精度相对固定；</text>
+  <text class="small" x="62" y="556">块浮点/微缩放：一组数共享指数；AI 芯片常把低精度浮点乘法规约成“整数 MAC + 固定移位”的定点化数据通路。</text>
+  <text class="small" x="40" y="615">公开资料关键词：IEEE 754-2019、OCP FP8、OCP Microscaling Formats (MX) v1.0、ARM CMSIS-DSP、TensorFlow Lite quantization、gemmlowp、ggml/llama.cpp、microsoft/microxcaling。</text>
+</svg>
