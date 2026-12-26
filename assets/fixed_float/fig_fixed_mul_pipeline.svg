@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="560" viewBox="0 0 1160 560" role="img" aria-label="浮点输入到定点输出的整数乘累加流水线">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .box { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.7; }
+      .box2 { fill: #f0fdf4; stroke: #059669; stroke-width: 1.7; }
+      .box3 { fill: #fff7ed; stroke: #d97706; stroke-width: 1.7; }
+      .box4 { fill: #faf5ff; stroke: #7c3aed; stroke-width: 1.7; }
+      .h { font: 700 14px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 12px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 14px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .panel { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+      .ex { fill: #fffbeb; stroke: #f59e0b; stroke-width: 1.5; }
+      .flow { stroke: #64748b; stroke-width: 2.2; fill: none; marker-end: url(#a); }
+    </style>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="1160" height="560"/>
+  <text class="title" x="40" y="42">浮点操作数 → 整数 MAC → 固定移位 → 定点输出</text>
+  <text class="sub" x="40" y="68">“定点乘法”不是把浮点数当定点数直接存，而是硬件用块内指数对齐把尾数变成整数再做 MAC。</text>
+
+  <rect class="box" x="40" y="105" width="140" height="96" rx="10"/>
+  <text class="h" x="110" y="136" text-anchor="middle">① 浮点输入</text>
+  <text class="small" x="110" y="160" text-anchor="middle">S / E / M</text>
+  <text class="small" x="110" y="180" text-anchor="middle">FP16 / FP8 / FP4…</text>
+
+  <path class="flow" d="M180 153 L210 153"/>
+  <rect class="box" x="212" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="287" y="136" text-anchor="middle">② 块内对齐</text>
+  <text class="small" x="287" y="160" text-anchor="middle">取块内最大指数</text>
+  <text class="small" x="287" y="180" text-anchor="middle">算指数差</text>
+
+  <path class="flow" d="M362 153 L392 153"/>
+  <rect class="box" x="394" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="469" y="136" text-anchor="middle">③ 尾数变整数</text>
+  <text class="small" x="469" y="160" text-anchor="middle">M 左移/右移</text>
+  <text class="small" x="469" y="180" text-anchor="middle">带符号整数</text>
+
+  <path class="flow" d="M544 153 L574 153"/>
+  <rect class="box2" x="576" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="651" y="136" text-anchor="middle">④ 整数 MAC</text>
+  <text class="small" x="651" y="160" text-anchor="middle">宽位累加器</text>
+  <text class="small" x="651" y="180" text-anchor="middle">无浮点舍入</text>
+
+  <path class="flow" d="M726 153 L756 153"/>
+  <rect class="box3" x="758" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="833" y="136" text-anchor="middle">⑤ 固定移位 S</text>
+  <text class="small" x="833" y="160" text-anchor="middle">S = 原始小数位 − f</text>
+  <text class="small" x="833" y="180" text-anchor="middle">S 可正可负</text>
+
+  <path class="flow" d="M908 153 L938 153"/>
+  <rect class="box4" x="940" y="105" width="180" height="96" rx="10"/>
+  <text class="h" x="1030" y="136" text-anchor="middle">⑥ 舍入 + 饱和</text>
+  <text class="small" x="1030" y="160" text-anchor="middle">输出 s32 定点</text>
+  <text class="small" x="1030" y="180" text-anchor="middle">[符号 | 整数 | 小数]</text>
+
+  <rect class="panel" x="40" y="240" width="520" height="140" rx="10"/>
+  <text class="h" x="60" y="270">核心公式</text>
+  <text class="mono" x="60" y="298">shift_value = clamp(S − max_exp_a − max_exp_b, ...)</text>
+  <text class="mono" x="60" y="326">out = round_sat((acc >> shift_value) + init)  // 负值左移</text>
+  <text class="small" x="60" y="352">S = 配置的固定移位量；f = 输出 s32 的小数位宽；原始小数位宽由输入类型决定。</text>
+  <text class="small" x="60" y="370">负 shift_value 表示左移（放大），正 shift_value 表示右移（缩小）。</text>
+
+  <rect class="ex" x="590" y="240" width="530" height="140" rx="10"/>
+  <text class="h" x="610" y="270">数值例子：1.5 × 2.0 = 3.0</text>
+  <text class="small" x="610" y="296">F16 × F16 的原始小数位宽为 58；若希望输出为 Q15.16（f=16）：</text>
+  <text class="mono" x="610" y="322">S = 58 − 16 = 42</text>
+  <text class="mono" x="610" y="348">raw = 3.0 × 2^58　→　raw >> 42 = 196608 = 0x00030000</text>
+  <text class="small" x="610" y="370">196608 / 2^16 = 3.0，且 0x00030000 正好是 3.0 的 Q15.16 表示。</text>
+
+  <rect class="panel" x="40" y="410" width="1080" height="115" rx="10"/>
+  <text class="h" x="60" y="440">为什么不用标准浮点乘法器？</text>
+  <text class="small" x="60" y="466">• AI 加速器需要大量并行乘法：整数乘法器面积小、功耗低、可预测，适合做成大规模 MAC 阵列。</text>
+  <text class="small" x="60" y="486">• 浮点指数只在块/组级别对齐，尾数复用整数阵列；代价是同一块内小数值可能被大指数“压掉”一部分精度。</text>
+  <text class="small" x="60" y="506">• 最后统一移位、舍入、饱和到定点 s32，便于后续量化/激活；这与块浮点（BFP）思想一致，不同于逐元素 IEEE 754 运算。</text>
+</svg>
