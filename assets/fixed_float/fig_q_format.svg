@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="400" viewBox="0 0 980 400" role="img" aria-label="Q15.16 定点数位布局">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .lbl { font: 700 16px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+      .lbl-d { font: 700 16px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 15px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .sbox { fill: #dc2626; stroke: #991b1b; stroke-width: 2; }
+      .ibox { fill: #2563eb; stroke: #1d4ed8; stroke-width: 2; }
+      .fbox { fill: #059669; stroke: #047857; stroke-width: 2; }
+      .panel { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.5; }
+      .ex { fill: #fffbeb; stroke: #f59e0b; stroke-width: 1.5; }
+    </style>
+  </defs>
+  <rect class="bg" width="980" height="400"/>
+  <text class="title" x="40" y="42">定点数：有符号 32 位 Q15.16 位布局</text>
+  <text class="sub" x="40" y="68">小数点位置固定；数值 = 有符号整数 / 2^16。无指数位，也没有 NaN / Inf。</text>
+
+  <rect class="sbox" x="50" y="100" width="95" height="76" rx="8"/>
+  <rect class="ibox" x="145" y="100" width="420" height="76" rx="0"/>
+  <rect class="fbox" x="565" y="100" width="365" height="76" rx="8"/>
+  <text class="lbl" x="97" y="132" text-anchor="middle">S</text>
+  <text class="lbl" x="97" y="154" text-anchor="middle">1 bit</text>
+  <text class="lbl" x="355" y="132" text-anchor="middle">整数部分（15 bit）</text>
+  <text class="lbl" x="355" y="154" text-anchor="middle">bit[30:16]</text>
+  <text class="lbl" x="747" y="132" text-anchor="middle">小数部分（16 bit）</text>
+  <text class="lbl" x="747" y="154" text-anchor="middle">bit[15:0]</text>
+
+  <text class="small" x="50" y="202">bit 31</text>
+  <text class="small" x="484" y="202">bit 16</text>
+  <text class="small" x="882" y="202">bit 0</text>
+
+  <rect class="panel" x="50" y="225" width="430" height="135" rx="10"/>
+  <text class="lbl-d" x="68" y="254">数值公式</text>
+  <text class="mono" x="68" y="282">value = int32 / 2^16</text>
+  <text class="small" x="68" y="308">范围：[-32768, 32767.99998]</text>
+  <text class="small" x="68" y="330">分辨率：2^-16 ≈ 1.5259e-5</text>
+
+  <rect class="ex" x="500" y="225" width="430" height="135" rx="10"/>
+  <text class="lbl-d" x="518" y="254">例子：1.5 的 Q15.16 表示</text>
+  <text class="mono" x="518" y="282">1.5 × 65536 = 98304 = 0x00018000</text>
+  <text class="small" x="518" y="308">整数部分 = 1，小数部分 = 0x8000 = 0.5</text>
+  <text class="small" x="518" y="330">0x00018000 → value = 98304 / 65536 = 1.5</text>
+  <text class="small" x="50" y="385">注：Qm.n 记法在不同厂商/文档中对 m 是否包含符号位并不统一；工程上建议同时写明“总位宽 / 符号位 / 小数位”。</text>
+</svg>
