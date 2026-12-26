@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="600" viewBox="0 0 1120 600" role="img" aria-label="常见浮点格式位布局对比">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .fmt { font: 700 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .lbl { font: 700 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 14px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .s { fill: #dc2626; stroke: #991b1b; stroke-width: 1.5; }
+      .e { fill: #2563eb; stroke: #1d4ed8; stroke-width: 1.5; }
+      .m { fill: #059669; stroke: #047857; stroke-width: 1.5; }
+      .row { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.2; }
+      .panel { fill: #eff6ff; stroke: #bfdbfe; stroke-width: 1.5; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="600"/>
+  <text class="title" x="40" y="42">浮点数：IEEE 754 及低精度变体的位布局</text>
+  <text class="sub" x="40" y="68">浮点数把“小数点位置”交给指数位动态决定：动态范围大，但精度随数值大小相对固定。</text>
+
+  <g>
+    <rect class="s" x="170" y="110" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="110" width="130" height="42"/>
+    <rect class="m" x="338" y="110" width="300" height="42" rx="5"/>
+    <text class="fmt" x="40" y="137">FP32</text>
+    <text class="lbl" x="189" y="137" text-anchor="middle">S</text>
+    <text class="lbl" x="273" y="137" text-anchor="middle">E 8 bit</text>
+    <text class="lbl" x="488" y="137" text-anchor="middle">M 23 bit</text>
+    <text class="small" x="660" y="128">bias 127 · 约 7 位有效数字</text>
+    <text class="small" x="660" y="148">通用科学计算 / 训练基线</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="164" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="164" width="130" height="42"/>
+    <rect class="m" x="338" y="164" width="180" height="42" rx="5"/>
+    <text class="fmt" x="40" y="191">TF32</text>
+    <text class="lbl" x="189" y="191" text-anchor="middle">S</text>
+    <text class="lbl" x="273" y="191" text-anchor="middle">E 8 bit</text>
+    <text class="lbl" x="428" y="191" text-anchor="middle">M 10 bit</text>
+    <text class="small" x="660" y="182">bias 127 · 保留 FP32 指数范围</text>
+    <text class="small" x="660" y="202">矩阵乘累加的高吞吐选择</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="218" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="218" width="100" height="42"/>
+    <rect class="m" x="308" y="218" width="170" height="42" rx="5"/>
+    <text class="fmt" x="40" y="245">FP16</text>
+    <text class="lbl" x="189" y="245" text-anchor="middle">S</text>
+    <text class="lbl" x="258" y="245" text-anchor="middle">E 5 bit</text>
+    <text class="lbl" x="393" y="245" text-anchor="middle">M 10 bit</text>
+    <text class="small" x="660" y="236">bias 15 · 16 bit 存储</text>
+    <text class="small" x="660" y="256">推理/训练常用，范围较小</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="272" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="272" width="130" height="42"/>
+    <rect class="m" x="338" y="272" width="140" height="42" rx="5"/>
+    <text class="fmt" x="40" y="299">BF16</text>
+    <text class="lbl" x="189" y="299" text-anchor="middle">S</text>
+    <text class="lbl" x="273" y="299" text-anchor="middle">E 8 bit</text>
+    <text class="lbl" x="408" y="299" text-anchor="middle">M 7 bit</text>
+    <text class="small" x="660" y="290">bias 127 · 16 bit 存储</text>
+    <text class="small" x="660" y="310">用精度换 FP32 级动态范围</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="326" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="326" width="100" height="42"/>
+    <rect class="m" x="308" y="326" width="100" height="42" rx="5"/>
+    <text class="fmt" x="40" y="353">FP8-E5M2</text>
+    <text class="lbl" x="189" y="353" text-anchor="middle">S</text>
+    <text class="lbl" x="258" y="353" text-anchor="middle">E 5</text>
+    <text class="lbl" x="358" y="353" text-anchor="middle">M 2</text>
+    <text class="small" x="660" y="344">bias 15 · 类 IEEE 特殊值</text>
+    <text class="small" x="660" y="364">OCP FP8 格式之一</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="380" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="380" width="88" height="42"/>
+    <rect class="m" x="296" y="380" width="110" height="42" rx="5"/>
+    <text class="fmt" x="40" y="407">FP8-E4M3</text>
+    <text class="lbl" x="189" y="407" text-anchor="middle">S</text>
+    <text class="lbl" x="252" y="407" text-anchor="middle">E 4</text>
+    <text class="lbl" x="351" y="407" text-anchor="middle">M 3</text>
+    <text class="small" x="660" y="398">bias 7 · 无 Inf、仅一种 NaN</text>
+    <text class="small" x="660" y="418">OCP FP8 格式之一</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="434" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="434" width="64" height="42"/>
+    <rect class="m" x="272" y="434" width="64" height="42" rx="5"/>
+    <text class="fmt" x="40" y="461">FP4-E2M1</text>
+    <text class="lbl" x="189" y="461" text-anchor="middle">S</text>
+    <text class="lbl" x="240" y="461" text-anchor="middle">E 2</text>
+    <text class="lbl" x="304" y="461" text-anchor="middle">M 1</text>
+    <text class="small" x="660" y="452">bias 1 · 常与块共享 scale 配合</text>
+    <text class="small" x="660" y="472">超低精度推理 / 微缩放格式</text>
+  </g>
+
+  <rect class="panel" x="40" y="505" width="1040" height="72" rx="10"/>
+  <text class="mono" x="62" y="534">normal: (-1)^S × 2^(E-bias) × (1.M)     subnormal: (-1)^S × 2^(1-bias) × (0.M)</text>
+  <text class="small" x="62" y="558">图例：红 = 符号位 S，蓝 = 指数位 E，绿 = 尾数位 M。实际位宽与阶码 bias 见对应格式规范。</text>
+</svg>
