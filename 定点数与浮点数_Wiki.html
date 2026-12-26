@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从 Q 格式到低精度浮点：读懂 AI 加速器里的“定点乘法”</title>
+<style>
+  :root {
+    --ink: #0f172a;
+    --muted: #475569;
+    --line: #e2e8f0;
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --blue: #2563eb;
+    --green: #059669;
+    --orange: #d97706;
+    --purple: #7c3aed;
+    --red: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    line-height: 1.78;
+    font-size: 16px;
+  }
+  .hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0e7490 100%);
+    color: #fff;
+    padding: 52px 24px 42px;
+  }
+  .hero-inner { max-width: 1080px; margin: 0 auto; }
+  .hero h1 { margin: 0 0 12px; font-size: 32px; line-height: 1.3; letter-spacing: .5px; }
+  .hero p { margin: 0; color: #dbeafe; font-size: 16px; max-width: 820px; }
+  .hero .badges { margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .hero .badge {
+    background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.25);
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    color: #f8fafc;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+  .toc {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 22px;
+    margin-bottom: 26px;
+    box-shadow: 0 4px 18px rgba(15,23,42,.04);
+  }
+  .toc h2 { margin: 0 0 10px; font-size: 16px; color: var(--muted); font-weight: 700; }
+  .toc ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+  .toc li { margin: 3px 0; }
+  .toc a { color: var(--blue); text-decoration: none; }
+  .toc a:hover { text-decoration: underline; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 26px 30px;
+    margin: 22px 0;
+    box-shadow: 0 4px 18px rgba(15,23,42,.035);
+  }
+  h2 {
+    margin: 0 0 14px;
+    font-size: 24px;
+    line-height: 1.4;
+    padding-left: 12px;
+    border-left: 5px solid var(--blue);
+  }
+  h3 { margin: 24px 0 10px; font-size: 19px; color: #1e293b; }
+  p { margin: 10px 0; }
+  ul, ol { padding-left: 24px; }
+  li { margin: 5px 0; }
+  code {
+    font-family: Consolas, "Cascadia Mono", ui-monospace, monospace;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: .93em;
+    color: #0f172a;
+  }
+  pre {
+    background: #0f172a;
+    color: #e2e8f0;
+    border-radius: 12px;
+    padding: 16px 18px;
+    overflow-x: auto;
+    line-height: 1.6;
+    font-size: 14px;
+  }
+  pre code { background: transparent; border: 0; padding: 0; color: inherit; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 14px 0;
+    font-size: 14.5px;
+  }
+  th, td {
+    border: 1px solid var(--line);
+    padding: 9px 11px;
+    text-align: left;
+    vertical-align: top;
+  }
+  th { background: #f1f5f9; font-weight: 700; }
+  tr:nth-child(even) td { background: #fafcff; }
+  .figure {
+    margin: 20px 0;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: #fff;
+    overflow-x: auto;
+  }
+  .figure svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .figure img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .caption { margin-top: 8px; text-align: center; color: var(--muted); font-size: 13.5px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0; }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    background: #f8fafc;
+  }
+  .card h4 { margin: 0 0 6px; font-size: 15px; }
+  .card p { margin: 0; color: var(--muted); font-size: 14px; }
+  .callout {
+    border-left: 5px solid var(--blue);
+    background: #eff6ff;
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin: 16px 0;
+  }
+  .callout.orange { border-left-color: var(--orange); background: #fff7ed; }
+  .callout.green { border-left-color: var(--green); background: #f0fdf4; }
+  .callout strong { color: #0f172a; }
+  .tag {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    padding: 2px 8px;
+    border-radius: 999px;
+    margin-right: 6px;
+    vertical-align: 1px;
+  }
+  .tag.blue { background: var(--blue); }
+  .tag.green { background: var(--green); }
+  .tag.orange { background: var(--orange); }
+  .tag.purple { background: var(--purple); }
+  .tag.red { background: var(--red); }
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li { padding-left: 28px; position: relative; }
+  .checklist li::before {
+    content: "☐";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--blue);
+    font-size: 18px;
+  }
+  .footer { text-align: center; color: #64748b; font-size: 13px; margin-top: 28px; }
+  @media (max-width: 820px) {
+    .toc ol { columns: 1; }
+    .grid { grid-template-columns: 1fr; }
+    section { padding: 20px 16px; }
+    .hero h1 { font-size: 25px; }
+  }
+  @media print {
+    body { background: #fff; }
+    .hero { background: #0f172a !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    section { box-shadow: none; break-inside: avoid; }
+    .toc { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="hero-inner">
+    <h1>从 Q 格式到低精度浮点：读懂 AI 加速器里的“定点乘法”</h1>
+    <p>不涉及任何具体产品的内部字段，只讲清“数怎么表示、乘法为什么移位、工业界开源项目怎么用”。</p>
+    <div class="badges">
+      <span class="badge">定点数 / 浮点数</span>
+      <span class="badge">Q 格式</span>
+      <span class="badge">块浮点 / 微缩放</span>
+      <span class="badge">整数 MAC</span>
+      <span class="badge">IEEE 754 · OCP FP8 · OCP MX</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <nav class="toc">
+    <h2>目录</h2>
+    <ol>
+      <li><a href="#s0">先给结论</a></li>
+      <li><a href="#s1">两种最基本的表示</a></li>
+      <li><a href="#s2">低精度浮点、块浮点与微缩放</a></li>
+      <li><a href="#s3">定点乘法：为什么总是“乘完再移位”</a></li>
+      <li><a href="#s4">工业界开源实例</a></li>
+      <li><a href="#s5">常见误解与阅读清单</a></li>
+      <li><a href="#s6">术语表</a></li>
+      <li><a href="#s7">公开参考</a></li>
+    </ol>
+  </nav>
+
+  <section id="s0">
+    <h2>0. 先给结论</h2>
+    <div class="callout">
+      <strong>“定点浮点数”不是标准术语。</strong>工程上请分开说：定点数、浮点数、块浮点、微缩放、量化整数。
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h4><span class="tag blue">定点</span>小数点固定</h4>
+        <p>整数 + 约定小数位宽；硬件便宜、确定性强，但动态范围有限。</p>
+      </div>
+      <div class="card">
+        <h4><span class="tag purple">浮点</span>小数点随指数移动</h4>
+        <p>动态范围大；尾数位越少，相对精度越低。</p>
+      </div>
+      <div class="card">
+        <h4><span class="tag orange">块浮点 / MX</span>一组数共享 scale</h4>
+        <p>块内对齐指数，尾数走整数/低精度通路，兼顾范围与效率。</p>
+      </div>
+    </div>
+    <p>AI 加速器常见套路：<strong>块内对齐指数 → 尾数整数化 → 整数乘累加 → 统一移位 → 舍入/饱和 → 输出固定小数位宽的整数（定点数）</strong>。具体字段命名和移位范围因芯片而异，但“乘后移位 + 舍入 + 饱和”是行业通用模式。</p>
+    <figure class="figure">
+      <svg xmlns="http://www.w3.org/2000/svg" width="980" height="400" viewBox="0 0 980 400" role="img" aria-label="Q15.16 定点数位布局">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .lbl { font: 700 16px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+      .lbl-d { font: 700 16px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 15px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .sbox { fill: #dc2626; stroke: #991b1b; stroke-width: 2; }
+      .ibox { fill: #2563eb; stroke: #1d4ed8; stroke-width: 2; }
+      .fbox { fill: #059669; stroke: #047857; stroke-width: 2; }
+      .panel { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.5; }
+      .ex { fill: #fffbeb; stroke: #f59e0b; stroke-width: 1.5; }
+    </style>
+  </defs>
+  <rect class="bg" width="980" height="400"/>
+  <text class="title" x="40" y="42">定点数：有符号 32 位 Q15.16 位布局</text>
+  <text class="sub" x="40" y="68">小数点位置固定；数值 = 有符号整数 / 2^16。无指数位，也没有 NaN / Inf。</text>
+
+  <rect class="sbox" x="50" y="100" width="95" height="76" rx="8"/>
+  <rect class="ibox" x="145" y="100" width="420" height="76" rx="0"/>
+  <rect class="fbox" x="565" y="100" width="365" height="76" rx="8"/>
+  <text class="lbl" x="97" y="132" text-anchor="middle">S</text>
+  <text class="lbl" x="97" y="154" text-anchor="middle">1 bit</text>
+  <text class="lbl" x="355" y="132" text-anchor="middle">整数部分（15 bit）</text>
+  <text class="lbl" x="355" y="154" text-anchor="middle">bit[30:16]</text>
+  <text class="lbl" x="747" y="132" text-anchor="middle">小数部分（16 bit）</text>
+  <text class="lbl" x="747" y="154" text-anchor="middle">bit[15:0]</text>
+
+  <text class="small" x="50" y="202">bit 31</text>
+  <text class="small" x="484" y="202">bit 16</text>
+  <text class="small" x="882" y="202">bit 0</text>
+
+  <rect class="panel" x="50" y="225" width="430" height="135" rx="10"/>
+  <text class="lbl-d" x="68" y="254">数值公式</text>
+  <text class="mono" x="68" y="282">value = int32 / 2^16</text>
+  <text class="small" x="68" y="308">范围：[-32768, 32767.99998]</text>
+  <text class="small" x="68" y="330">分辨率：2^-16 ≈ 1.5259e-5</text>
+
+  <rect class="ex" x="500" y="225" width="430" height="135" rx="10"/>
+  <text class="lbl-d" x="518" y="254">例子：1.5 的 Q15.16 表示</text>
+  <text class="mono" x="518" y="282">1.5 × 65536 = 98304 = 0x00018000</text>
+  <text class="small" x="518" y="308">整数部分 = 1，小数部分 = 0x8000 = 0.5</text>
+  <text class="small" x="518" y="330">0x00018000 → value = 98304 / 65536 = 1.5</text>
+  <text class="small" x="50" y="385">注：Qm.n 记法在不同厂商/文档中对 m 是否包含符号位并不统一；工程上建议同时写明“总位宽 / 符号位 / 小数位”。</text>
+</svg>
+      <figcaption class="caption">图 1：有符号 32 位 Q15.16 的位布局与数值公式</figcaption>
+    </figure>
+  </section>
+
+  <section id="s1">
+    <h2>1. 两种最基本的表示</h2>
+    <h3>1.1 定点数：小数点不动</h3>
+    <p>把一个有符号整数的小数点固定在某个位置，就得到定点数。最常用的记法是 <strong>Q 格式</strong>：</p>
+    <pre><code>value = signed_integer / 2^f</code></pre>
+    <p>其中 <code>f</code> 是小数位宽。例如“有符号 32 位，16 位小数”：</p>
+    <pre><code>1 位符号 + 15 位整数 + 16 位小数  →  value = int32 / 2^16
+范围：[-32768, 32767.99998]
+分辨率：2^-16 ≈ 1.5259e-5
+1.5 的表示：1.5 × 65536 = 98304 = 0x00018000</code></pre>
+    <div class="callout orange">
+      <strong>小提醒：</strong>不同厂商对 <code>Qm.n</code> 中 <code>m</code> 是否包含符号位定义不统一。写文档时最好同时写明“总位宽 / 符号位 / 小数位”。
+    </div>
+    <p><strong>定点运算的核心规则：</strong></p>
+    <ul>
+      <li>加减：小数位必须一致；</li>
+      <li>乘法：小数位相加。<code>Qf1 × Qf2</code> 的乘积有 <code>f1+f2</code> 位小数，要回到 <code>f</code> 位小数，需要除以 <code>2^(f1+f2-f)</code>，再舍入、饱和；</li>
+      <li>除法：先左移再除；</li>
+      <li>溢出：没有 Inf/NaN，通常饱和处理。</li>
+    </ul>
+
+    <h3>1.2 浮点数：小数点跟着指数走</h3>
+    <p>IEEE 754 浮点数由符号位 <code>S</code>、指数位 <code>E</code>、尾数位 <code>M</code> 组成：</p>
+    <pre><code>normal:    value = (-1)^S × 2^(E - bias) × (1.M)
+subnormal: value = (-1)^S × 2^(1 - bias) × (0.M)</code></pre>
+    <ul>
+      <li>指数位越多 → 动态范围越大；尾数位越多 → 相对精度越高；</li>
+      <li>特殊值：<code>±0</code>、<code>±Inf</code>、<code>NaN</code>；</li>
+      <li>默认舍入：round to nearest, ties to even（RNE，最近偶数）。</li>
+    </ul>
+    <figure class="figure">
+      <svg xmlns="http://www.w3.org/2000/svg" width="1120" height="600" viewBox="0 0 1120 600" role="img" aria-label="常见浮点格式位布局对比">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .fmt { font: 700 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .lbl { font: 700 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 14px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .s { fill: #dc2626; stroke: #991b1b; stroke-width: 1.5; }
+      .e { fill: #2563eb; stroke: #1d4ed8; stroke-width: 1.5; }
+      .m { fill: #059669; stroke: #047857; stroke-width: 1.5; }
+      .row { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.2; }
+      .panel { fill: #eff6ff; stroke: #bfdbfe; stroke-width: 1.5; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="600"/>
+  <text class="title" x="40" y="42">浮点数：IEEE 754 及低精度变体的位布局</text>
+  <text class="sub" x="40" y="68">浮点数把“小数点位置”交给指数位动态决定：动态范围大，但精度随数值大小相对固定。</text>
+
+  <g>
+    <rect class="s" x="170" y="110" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="110" width="130" height="42"/>
+    <rect class="m" x="338" y="110" width="300" height="42" rx="5"/>
+    <text class="fmt" x="40" y="137">FP32</text>
+    <text class="lbl" x="189" y="137" text-anchor="middle">S</text>
+    <text class="lbl" x="273" y="137" text-anchor="middle">E 8 bit</text>
+    <text class="lbl" x="488" y="137" text-anchor="middle">M 23 bit</text>
+    <text class="small" x="660" y="128">bias 127 · 约 7 位有效数字</text>
+    <text class="small" x="660" y="148">通用科学计算 / 训练基线</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="164" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="164" width="130" height="42"/>
+    <rect class="m" x="338" y="164" width="180" height="42" rx="5"/>
+    <text class="fmt" x="40" y="191">TF32</text>
+    <text class="lbl" x="189" y="191" text-anchor="middle">S</text>
+    <text class="lbl" x="273" y="191" text-anchor="middle">E 8 bit</text>
+    <text class="lbl" x="428" y="191" text-anchor="middle">M 10 bit</text>
+    <text class="small" x="660" y="182">bias 127 · 保留 FP32 指数范围</text>
+    <text class="small" x="660" y="202">矩阵乘累加的高吞吐选择</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="218" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="218" width="100" height="42"/>
+    <rect class="m" x="308" y="218" width="170" height="42" rx="5"/>
+    <text class="fmt" x="40" y="245">FP16</text>
+    <text class="lbl" x="189" y="245" text-anchor="middle">S</text>
+    <text class="lbl" x="258" y="245" text-anchor="middle">E 5 bit</text>
+    <text class="lbl" x="393" y="245" text-anchor="middle">M 10 bit</text>
+    <text class="small" x="660" y="236">bias 15 · 16 bit 存储</text>
+    <text class="small" x="660" y="256">推理/训练常用，范围较小</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="272" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="272" width="130" height="42"/>
+    <rect class="m" x="338" y="272" width="140" height="42" rx="5"/>
+    <text class="fmt" x="40" y="299">BF16</text>
+    <text class="lbl" x="189" y="299" text-anchor="middle">S</text>
+    <text class="lbl" x="273" y="299" text-anchor="middle">E 8 bit</text>
+    <text class="lbl" x="408" y="299" text-anchor="middle">M 7 bit</text>
+    <text class="small" x="660" y="290">bias 127 · 16 bit 存储</text>
+    <text class="small" x="660" y="310">用精度换 FP32 级动态范围</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="326" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="326" width="100" height="42"/>
+    <rect class="m" x="308" y="326" width="100" height="42" rx="5"/>
+    <text class="fmt" x="40" y="353">FP8-E5M2</text>
+    <text class="lbl" x="189" y="353" text-anchor="middle">S</text>
+    <text class="lbl" x="258" y="353" text-anchor="middle">E 5</text>
+    <text class="lbl" x="358" y="353" text-anchor="middle">M 2</text>
+    <text class="small" x="660" y="344">bias 15 · 类 IEEE 特殊值</text>
+    <text class="small" x="660" y="364">OCP FP8 格式之一</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="380" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="380" width="88" height="42"/>
+    <rect class="m" x="296" y="380" width="110" height="42" rx="5"/>
+    <text class="fmt" x="40" y="407">FP8-E4M3</text>
+    <text class="lbl" x="189" y="407" text-anchor="middle">S</text>
+    <text class="lbl" x="252" y="407" text-anchor="middle">E 4</text>
+    <text class="lbl" x="351" y="407" text-anchor="middle">M 3</text>
+    <text class="small" x="660" y="398">bias 7 · 无 Inf、仅一种 NaN</text>
+    <text class="small" x="660" y="418">OCP FP8 格式之一</text>
+  </g>
+
+  <g>
+    <rect class="s" x="170" y="434" width="38" height="42" rx="5"/>
+    <rect class="e" x="208" y="434" width="64" height="42"/>
+    <rect class="m" x="272" y="434" width="64" height="42" rx="5"/>
+    <text class="fmt" x="40" y="461">FP4-E2M1</text>
+    <text class="lbl" x="189" y="461" text-anchor="middle">S</text>
+    <text class="lbl" x="240" y="461" text-anchor="middle">E 2</text>
+    <text class="lbl" x="304" y="461" text-anchor="middle">M 1</text>
+    <text class="small" x="660" y="452">bias 1 · 常与块共享 scale 配合</text>
+    <text class="small" x="660" y="472">超低精度推理 / 微缩放格式</text>
+  </g>
+
+  <rect class="panel" x="40" y="505" width="1040" height="72" rx="10"/>
+  <text class="mono" x="62" y="534">normal: (-1)^S × 2^(E-bias) × (1.M)     subnormal: (-1)^S × 2^(1-bias) × (0.M)</text>
+  <text class="small" x="62" y="558">图例：红 = 符号位 S，蓝 = 指数位 E，绿 = 尾数位 M。实际位宽与阶码 bias 见对应格式规范。</text>
+</svg>
+      <figcaption class="caption">图 2：常见浮点格式的位布局对比（FP32 / TF32 / FP16 / BF16 / FP8 / FP4）</figcaption>
+    </figure>
+
+    <h3 id="s1-3">1.3 整型、定点数、浮点数到底是什么关系？</h3>
+    <div class="callout">
+      <strong>一句话：</strong>整型是编程语言里的“容器”，定点数是在这个容器上约定的小数点位置。
+    </div>
+    <p>定点数的通用公式是：</p>
+    <pre><code>value = signed_integer / 2^f</code></pre>
+    <ul>
+      <li>当 <code>f = 0</code>：<code>value = signed_integer</code>，就是普通<strong>整型</strong>；</li>
+      <li>当 <code>f &gt; 0</code>：就是<strong>定点小数 / 定点数</strong>，例如 <code>f = 16</code> 就是 Q15.16。</li>
+    </ul>
+    <pre><code>整型   = 定点数在小数位宽 f = 0 时的特例
+定点数 = 整型 + 一个固定的缩放约定 2^-f</code></pre>
+    <p>同一串 32 bit 数据，换个解释方式，值就完全不同：</p>
+    <pre><code>raw = 0x00018000 = 98304
+按普通 int32 看：98304
+按 Q15.16 看：   98304 / 2^16 = 1.5
+按 Q16.15 看：   98304 / 2^15 = 3.0</code></pre>
+    <figure class="figure">
+      <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="570" viewBox="0 0 1040 570" role="img" aria-label="同一串 bit 的整型与定点解释对比">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .h { font: 700 17px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 14px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .raw { fill: #f8fafc; stroke: #64748b; stroke-width: 1.7; }
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .blue { fill: #2563eb; }
+      .green { fill: #059669; }
+      .orange { fill: #d97706; }
+      .purple { fill: #7c3aed; }
+      .wlbl { font: 700 14px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+      .panel { fill: #eff6ff; stroke: #bfdbfe; stroke-width: 1.5; }
+    </style>
+  </defs>
+  <rect class="bg" width="1040" height="570"/>
+  <text class="title" x="40" y="42">同一串 bit，三种读法：整型、定点、浮点</text>
+  <text class="sub" x="40" y="68">整型是“容器”，定点数是“在这个容器上约定小数点位置”；浮点数则是每个数自带指数。</text>
+
+  <rect class="raw" x="40" y="90" width="960" height="78" rx="12"/>
+  <text class="h" x="62" y="123">同一串 32 bit 数据</text>
+  <text class="mono" x="62" y="150">int32_t raw = 0x00018000 = 98304</text>
+  <text class="small" x="540" y="124">十六进制：0001 8000</text>
+  <text class="small" x="540" y="148">二进制：... 0000 0001 1000 0000 0000 0000</text>
+  <text class="small" x="820" y="124">位没变</text>
+  <text class="small" x="820" y="148">变的是解释方式</text>
+
+  <rect class="blue" x="40" y="198" width="300" height="40" rx="10"/>
+  <text class="wlbl" x="60" y="224">读法 1 · 普通整型 int32</text>
+  <rect class="card" x="40" y="228" width="300" height="205" rx="10"/>
+  <text class="mono" x="58" y="260">value = raw</text>
+  <text class="mono" x="58" y="286">      = 98304</text>
+  <text class="small" x="58" y="316">范围：[-2^31, 2^31 - 1]</text>
+  <text class="small" x="58" y="338">分辨率：1</text>
+  <text class="small" x="58" y="360">小数点固定在最低位之后</text>
+  <text class="small" x="58" y="382">即小数位宽 f = 0</text>
+  <text class="small" x="58" y="404">适合：计数、地址、下标、整数运算</text>
+
+  <rect class="green" x="370" y="198" width="300" height="40" rx="10"/>
+  <text class="wlbl" x="390" y="224">读法 2 · 定点 Q15.16</text>
+  <rect class="card" x="370" y="228" width="300" height="205" rx="10"/>
+  <text class="mono" x="388" y="260">value = raw / 2^16</text>
+  <text class="mono" x="388" y="286">      = 98304 / 65536 = 1.5</text>
+  <text class="small" x="388" y="316">范围：[-32768, 32767.99998]</text>
+  <text class="small" x="388" y="338">分辨率：2^-16 ≈ 1.5259e-5</text>
+  <text class="small" x="388" y="360">1 符号 + 15 整数 + 16 小数</text>
+  <text class="small" x="388" y="382">小数点固定在第 16 位之后</text>
+  <text class="small" x="388" y="404">适合：DSP、量化推理、整数 MAC</text>
+
+  <rect class="orange" x="700" y="198" width="300" height="40" rx="10"/>
+  <text class="wlbl" x="720" y="224">读法 3 · 定点 Q16.15</text>
+  <rect class="card" x="700" y="228" width="300" height="205" rx="10"/>
+  <text class="mono" x="718" y="260">value = raw / 2^15</text>
+  <text class="mono" x="718" y="286">      = 98304 / 32768 = 3.0</text>
+  <text class="small" x="718" y="316">范围：[-65536, 65535.99997]</text>
+  <text class="small" x="718" y="338">分辨率：2^-15 ≈ 3.0518e-5</text>
+  <text class="small" x="718" y="360">1 符号 + 16 整数 + 15 小数</text>
+  <text class="small" x="718" y="382">小数点固定在第 15 位之后</text>
+  <text class="small" x="718" y="404">同一个 raw，换了 f 就换了值</text>
+
+  <rect class="panel" x="40" y="455" width="960" height="88" rx="12"/>
+  <text class="h" x="62" y="486">关系与对比</text>
+  <text class="small" x="62" y="512">• 整型 = 定点数在小数位宽 f = 0 时的特例；定点数 = 整型 + 一个固定的缩放约定 2^-f。</text>
+  <text class="small" x="62" y="534">• 浮点数 FP32 则把同一 32 bit 拆成 S/E/M 三段，每个数自带指数；同一串 bit 的“值”完全不同。</text>
+</svg>
+      <figcaption class="caption">图 3：同一串 bit 的整型与定点解释对比</figcaption>
+    </figure>
+    <p><strong>编程语言里通常没有内置的二进制“定点数基本类型”</strong>：C/C++ 的 <code>int16_t</code>、<code>int32_t</code>、<code>int64_t</code> 只保存整数，本身不带“小数点在哪”的信息。定点数一般通过 <code>int + Q 格式约定</code> 或第三方库实现；嵌入式 DSP 扩展里才会有 <code>_Fract</code>、<code>_Accum</code> 等类型。也就是说，内存里没有“定点数标记”，小数点位置是程序或文档额外约定的。</p>
+    <table>
+      <thead>
+        <tr><th>项目</th><th>整型 <code>int32_t</code></th><th>定点 Q15.16（int32 容器）</th><th>浮点 FP32</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>位布局</td><td>1 符号 + 31 整数</td><td>1 符号 + 15 整数 + 16 小数</td><td>1 符号 + 8 指数 + 23 尾数</td></tr>
+        <tr><td>值公式</td><td><code>raw</code></td><td><code>raw / 2^16</code></td><td><code>(-1)^S × 2^(E-127) × (1.M)</code></td></tr>
+        <tr><td>范围</td><td><code>±2^31</code></td><td><code>[-32768, 32768)</code></td><td>约 <code>±3.4e38</code></td></tr>
+        <tr><td>分辨率</td><td>1</td><td><code>2^-16</code></td><td>随指数变化（相对精度约 7 位十进制）</td></tr>
+        <tr><td>小数点</td><td>固定在最低位后，无小数</td><td>固定在第 16 位后</td><td>由指数动态决定</td></tr>
+        <tr><td>硬件成本</td><td>低</td><td>低（整数乘法器）</td><td>较高（浮点单元）</td></tr>
+        <tr><td>溢出 / 特殊值</td><td>溢出回绕或未定义</td><td>通常饱和</td><td>Inf / NaN</td></tr>
+      </tbody>
+    </table>
+    <p><strong>运算上的区别：</strong></p>
+    <ul>
+      <li><strong>加法</strong>：小数位相同的定点数，加法和整型加法完全一样，小数点自动对齐；</li>
+      <li><strong>乘法</strong>：整型直接乘；定点数乘完小数位会相加，必须再移位回到目标小数位。例如 Q15.16 × Q15.16 得到 32 位小数，要右移 16 位才回到 Q15.16；</li>
+      <li><strong>除法</strong>：整型除法直接截断；定点除法通常先左移再除，才能保留小数位；</li>
+      <li><strong>溢出</strong>：整型在 C 中有符号溢出未定义或可能回绕；定点数在 DSP/推理中通常用<strong>饱和</strong>（钳位到最大/最小值）；浮点数溢出得到 Inf，还有 NaN。</li>
+    </ul>
+    <div class="callout green">
+      <strong>一句话记忆：</strong>整型是“数”，定点数是“带固定小数点的整型约定”，浮点数是“每个数自带小数点的表示”。
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>2. 低精度浮点、块浮点与微缩放</h2>
+    <h3>2.1 低精度浮点</h3>
+    <ul>
+      <li><strong>FP16 / BF16</strong>：16 位；BF16 保留 FP32 的 8 位指数，尾数只有 7 位；</li>
+      <li><strong>OCP FP8</strong>：公开的 8-bit 浮点规范，包含 E4M3 与 E5M2。E4M3 不表示 Inf、只保留一种 NaN；E5M2 保留类 IEEE 的 Inf/NaN；</li>
+      <li>更低还有 FP6、FP4 等；位宽越少，越依赖“共享缩放”来补动态范围。</li>
+    </ul>
+
+    <h3>2.2 块浮点 / 微缩放</h3>
+    <p><strong>块浮点（Block Floating Point）</strong>：一个块共享指数，块内元素用整数/定点尾数表示；乘加时按块内最大指数对齐，最后统一移位。</p>
+    <p><strong>微缩放（Microscaling, MX）</strong>：公开规范 OCP MX v1.0 规定：</p>
+    <ul>
+      <li>块大小 <code>k = 32</code>；</li>
+      <li>每块共享一个 <strong>E8M0</strong> scale（8 位纯指数，无符号，bias 127）；</li>
+      <li>元素格式可以是 MX-FP8（E4M3/E5M2）、MX-FP6（E3M2/E2M3）、MX-FP4（E2M1）等；</li>
+      <li>数值关系：<code>x_i = scale × element_i</code>。</li>
+    </ul>
+    <figure class="figure">
+      <svg xmlns="http://www.w3.org/2000/svg" width="1040" height="500" viewBox="0 0 1040 500" role="img" aria-label="块浮点与微缩放示意">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .card { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+      .card2 { fill: #f0fdf4; stroke: #86efac; stroke-width: 1.5; }
+      .h { font: 700 17px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 15px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .scale { fill: #d97706; stroke: #b45309; stroke-width: 1.5; }
+      .elem { fill: #2563eb; stroke: #1d4ed8; stroke-width: 1.5; }
+      .elem2 { fill: #7c3aed; stroke: #5b21b6; stroke-width: 1.5; }
+      .wlbl { font: 700 14px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+    </style>
+  </defs>
+  <rect class="bg" width="1040" height="500"/>
+  <text class="title" x="40" y="42">块浮点 / 微缩放：一组数共享一个缩放因子</text>
+  <text class="sub" x="40" y="68">每个元素仍可有自己的位模式，但指数/scale 只在块级别保存，显著降低存储与乘法器开销。</text>
+
+  <rect class="card" x="40" y="95" width="450" height="350" rx="12"/>
+  <text class="h" x="62" y="126">一个块（例如 32 个元素）</text>
+  <rect class="scale" x="62" y="148" width="406" height="52" rx="8"/>
+  <text class="wlbl" x="265" y="171" text-anchor="middle">共享 scale（如 E8M0）</text>
+  <text class="wlbl" x="265" y="190" text-anchor="middle">scale = 2^(E_scale - bias)</text>
+
+  <g>
+    <rect class="elem" x="62" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="113" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="164" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem2" x="215" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="266" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem2" x="317" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="368" y="228" width="44" height="44" rx="6"/>
+    <rect class="elem" x="419" y="228" width="44" height="44" rx="6"/>
+    <text class="wlbl" x="84" y="255" text-anchor="middle">v0</text>
+    <text class="wlbl" x="135" y="255" text-anchor="middle">v1</text>
+    <text class="wlbl" x="186" y="255" text-anchor="middle">v2</text>
+    <text class="wlbl" x="237" y="255" text-anchor="middle">v3</text>
+    <text class="wlbl" x="288" y="255" text-anchor="middle">v4</text>
+    <text class="wlbl" x="339" y="255" text-anchor="middle">v5</text>
+    <text class="wlbl" x="390" y="255" text-anchor="middle">v6</text>
+    <text class="wlbl" x="441" y="255" text-anchor="middle">v7</text>
+  </g>
+  <text class="small" x="62" y="296">… 共 k 个元素（OCP MX 规定 k=32）…</text>
+  <text class="mono" x="62" y="332">x_i = scale × v_i</text>
+  <text class="small" x="62" y="360">• 元素格式可为 FP8 / FP6 / FP4 / INT8 等</text>
+  <text class="small" x="62" y="382">• scale 通常是 2 的幂（E8M0），便于硬件移位</text>
+  <text class="small" x="62" y="404">• 与逐元素 IEEE 浮点相比，省掉每个元素的指数位</text>
+
+  <rect class="card2" x="540" y="95" width="460" height="350" rx="12"/>
+  <text class="h" x="562" y="126">把它看成“共享指数的定点乘法”</text>
+
+  <rect class="scale" x="562" y="150" width="196" height="46" rx="8"/>
+  <text class="wlbl" x="660" y="179" text-anchor="middle">块内最大指数</text>
+  <rect class="scale" x="782" y="150" width="196" height="46" rx="8"/>
+  <text class="wlbl" x="880" y="179" text-anchor="middle">共享 scale / 对齐基准</text>
+
+  <path d="M660 196 L660 220" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M880 196 L880 220" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect class="elem" x="562" y="222" width="416" height="48" rx="8"/>
+  <text class="wlbl" x="770" y="251" text-anchor="middle">尾数按指数差移位 → 变成整数尾数</text>
+
+  <path d="M770 270 L770 294" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect class="elem2" x="562" y="296" width="416" height="48" rx="8"/>
+  <text class="wlbl" x="770" y="325" text-anchor="middle">整数乘累加（MAC 阵列）</text>
+
+  <path d="M770 344 L770 368" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>
+  <rect class="scale" x="562" y="370" width="416" height="48" rx="8"/>
+  <text class="wlbl" x="770" y="399" text-anchor="middle">统一右移 / 左移 + 舍入 + 饱和 → 定点结果</text>
+  <text class="small" x="562" y="438">这就是“浮点输入 + 整数数据通路 + 固定移位输出”的混合模式。</text>
+
+  <text class="small" x="40" y="480">注：OCP MX 是公开的微缩放格式规范（块大小 32、共享 E8M0 scale）；llama.cpp/ggml 的 Q4_0 等块量化也采用“每 32 个元素共享一个 scale”的思路。</text>
+</svg>
+      <figcaption class="caption">图 4：块浮点 / 微缩放：一组数共享 scale，尾数走整数 MAC 通路</figcaption>
+    </figure>
+    <div class="callout green">
+      <strong>开源例子：</strong><code>llama.cpp/ggml</code> 的 Q4_0 量化把 32 个权重分为一块，共享一个 fp16 scale，权重用 4-bit 整数保存——思路与块浮点/微缩放非常接近。
+    </div>
+  </section>
+
+  <section id="s3">
+    <h2>3. 定点乘法：为什么总是“乘完再移位”？</h2>
+    <h3>3.1 数学原因</h3>
+    <p>设两个定点数的小数位分别为 <code>f1</code>、<code>f2</code>：</p>
+    <pre><code>a = A / 2^f1
+b = B / 2^f2
+a × b = (A × B) / 2^(f1+f2)
+
+result = round_and_saturate( (A × B) / 2^(f1+f2-f) )</code></pre>
+    <ul>
+      <li>右移 <code>f1+f2-f</code> 位：缩小、保留更少小数位；</li>
+      <li>左移：放大、保留更多小数位（但要防止溢出）；</li>
+      <li>舍入：RNE / half-up 等；</li>
+      <li>饱和：超出目标范围时钳位，而不是回绕。</li>
+    </ul>
+
+    <h3>3.2 浮点操作数为什么也能走整数乘法？</h3>
+    <p>很多 AI 加速器采用一种混合数据通路：</p>
+    <ol>
+      <li><strong>块内对齐</strong>：取块内最大指数，计算每个元素与最大指数的差；</li>
+      <li><strong>尾数整数化</strong>：把浮点尾数按指数差移位，变成带符号整数；</li>
+      <li><strong>整数 MAC</strong>：用整数乘法器阵列做乘累加；</li>
+      <li><strong>统一移位</strong>：按配置的移位量把宽位累加结果缩放；</li>
+      <li><strong>舍入 + 饱和</strong>：输出一个 s32 定点数（约定小数位宽）。</li>
+    </ol>
+    <figure class="figure">
+      <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="560" viewBox="0 0 1160 560" role="img" aria-label="浮点输入到定点输出的整数乘累加流水线">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .box { fill: #eff6ff; stroke: #2563eb; stroke-width: 1.7; }
+      .box2 { fill: #f0fdf4; stroke: #059669; stroke-width: 1.7; }
+      .box3 { fill: #fff7ed; stroke: #d97706; stroke-width: 1.7; }
+      .box4 { fill: #faf5ff; stroke: #7c3aed; stroke-width: 1.7; }
+      .h { font: 700 14px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 12px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .mono { font: 600 14px Consolas,'Cascadia Mono',monospace; fill: #0f172a; }
+      .panel { fill: #f8fafc; stroke: #cbd5e1; stroke-width: 1.5; }
+      .ex { fill: #fffbeb; stroke: #f59e0b; stroke-width: 1.5; }
+      .flow { stroke: #64748b; stroke-width: 2.2; fill: none; marker-end: url(#a); }
+    </style>
+    <marker id="a" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L9,3 z" fill="#64748b"/>
+    </marker>
+  </defs>
+  <rect class="bg" width="1160" height="560"/>
+  <text class="title" x="40" y="42">浮点操作数 → 整数 MAC → 固定移位 → 定点输出</text>
+  <text class="sub" x="40" y="68">“定点乘法”不是把浮点数当定点数直接存，而是硬件用块内指数对齐把尾数变成整数再做 MAC。</text>
+
+  <rect class="box" x="40" y="105" width="140" height="96" rx="10"/>
+  <text class="h" x="110" y="136" text-anchor="middle">① 浮点输入</text>
+  <text class="small" x="110" y="160" text-anchor="middle">S / E / M</text>
+  <text class="small" x="110" y="180" text-anchor="middle">FP16 / FP8 / FP4…</text>
+
+  <path class="flow" d="M180 153 L210 153"/>
+  <rect class="box" x="212" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="287" y="136" text-anchor="middle">② 块内对齐</text>
+  <text class="small" x="287" y="160" text-anchor="middle">取块内最大指数</text>
+  <text class="small" x="287" y="180" text-anchor="middle">算指数差</text>
+
+  <path class="flow" d="M362 153 L392 153"/>
+  <rect class="box" x="394" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="469" y="136" text-anchor="middle">③ 尾数变整数</text>
+  <text class="small" x="469" y="160" text-anchor="middle">M 左移/右移</text>
+  <text class="small" x="469" y="180" text-anchor="middle">带符号整数</text>
+
+  <path class="flow" d="M544 153 L574 153"/>
+  <rect class="box2" x="576" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="651" y="136" text-anchor="middle">④ 整数 MAC</text>
+  <text class="small" x="651" y="160" text-anchor="middle">宽位累加器</text>
+  <text class="small" x="651" y="180" text-anchor="middle">无浮点舍入</text>
+
+  <path class="flow" d="M726 153 L756 153"/>
+  <rect class="box3" x="758" y="105" width="150" height="96" rx="10"/>
+  <text class="h" x="833" y="136" text-anchor="middle">⑤ 固定移位 S</text>
+  <text class="small" x="833" y="160" text-anchor="middle">S = 原始小数位 − f</text>
+  <text class="small" x="833" y="180" text-anchor="middle">S 可正可负</text>
+
+  <path class="flow" d="M908 153 L938 153"/>
+  <rect class="box4" x="940" y="105" width="180" height="96" rx="10"/>
+  <text class="h" x="1030" y="136" text-anchor="middle">⑥ 舍入 + 饱和</text>
+  <text class="small" x="1030" y="160" text-anchor="middle">输出 s32 定点</text>
+  <text class="small" x="1030" y="180" text-anchor="middle">[符号 | 整数 | 小数]</text>
+
+  <rect class="panel" x="40" y="240" width="520" height="140" rx="10"/>
+  <text class="h" x="60" y="270">核心公式</text>
+  <text class="mono" x="60" y="298">shift_value = clamp(S − max_exp_a − max_exp_b, ...)</text>
+  <text class="mono" x="60" y="326">out = round_sat((acc >> shift_value) + init)  // 负值左移</text>
+  <text class="small" x="60" y="352">S = 配置的固定移位量；f = 输出 s32 的小数位宽；原始小数位宽由输入类型决定。</text>
+  <text class="small" x="60" y="370">负 shift_value 表示左移（放大），正 shift_value 表示右移（缩小）。</text>
+
+  <rect class="ex" x="590" y="240" width="530" height="140" rx="10"/>
+  <text class="h" x="610" y="270">数值例子：1.5 × 2.0 = 3.0</text>
+  <text class="small" x="610" y="296">F16 × F16 的原始小数位宽为 58；若希望输出为 Q15.16（f=16）：</text>
+  <text class="mono" x="610" y="322">S = 58 − 16 = 42</text>
+  <text class="mono" x="610" y="348">raw = 3.0 × 2^58　→　raw >> 42 = 196608 = 0x00030000</text>
+  <text class="small" x="610" y="370">196608 / 2^16 = 3.0，且 0x00030000 正好是 3.0 的 Q15.16 表示。</text>
+
+  <rect class="panel" x="40" y="410" width="1080" height="115" rx="10"/>
+  <text class="h" x="60" y="440">为什么不用标准浮点乘法器？</text>
+  <text class="small" x="60" y="466">• AI 加速器需要大量并行乘法：整数乘法器面积小、功耗低、可预测，适合做成大规模 MAC 阵列。</text>
+  <text class="small" x="60" y="486">• 浮点指数只在块/组级别对齐，尾数复用整数阵列；代价是同一块内小数值可能被大指数“压掉”一部分精度。</text>
+  <text class="small" x="60" y="506">• 最后统一移位、舍入、饱和到定点 s32，便于后续量化/激活；这与块浮点（BFP）思想一致，不同于逐元素 IEEE 754 运算。</text>
+</svg>
+      <figcaption class="caption">图 5：浮点输入 → 整数乘累加 → 固定移位 → 定点输出</figcaption>
+    </figure>
+    <p><strong>数值例子：</strong>计算 <code>1.5 × 2.0 = 3.0</code>，希望输出 16 位小数的定点数：</p>
+    <pre><code>若原始乘积的小数位宽为 58：
+S = 58 - 16 = 42
+raw = 3.0 × 2^58
+raw >> 42 = 3.0 × 2^16 = 196608 = 0x00030000
+输出解释：196608 / 2^16 = 3.0</code></pre>
+    <div class="callout orange">
+      块内小数值可能被大指数“压掉”一部分低位，这是用动态范围换硬件效率的代价；它不等同于逐元素 IEEE 754 浮点运算。
+    </div>
+  </section>
+
+  <section id="s4">
+    <h2>4. 工业界开源实例</h2>
+    <table>
+      <thead>
+        <tr><th>场景</th><th>做法</th><th>代表项目 / 规范</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>DSP / MCU 定点</td><td>Q15/Q31 乘后移位并饱和</td><td>ARM <strong>CMSIS-DSP</strong>：<code>arm_mult_q15</code>、<code>arm_mult_q31</code></td></tr>
+        <tr><td>量化推理 int8</td><td><code>real ≈ scale × (q − zero_point)</code>；int32 累加；定点 multiplier + shift</td><td>TensorFlow Lite、<strong>gemmlowp</strong>（<code>QuantizeMultiplier</code>、<code>SaturatingRoundingDoublingHighMul</code>）</td></tr>
+        <tr><td>模型量化工具链</td><td>per-tensor / per-channel scale，QDQ</td><td>ONNX Runtime、PyTorch Quantization</td></tr>
+        <tr><td>权重块量化</td><td>每 32 个元素共享 scale，4/5/6/8-bit 权重</td><td><strong>ggml / llama.cpp</strong>（Q4_0、Q4_K 等）</td></tr>
+        <tr><td>微缩放</td><td>k=32，共享 E8M0 scale，MX-FP8/6/4</td><td><strong>OCP MX v1.0</strong>、Microsoft <strong>microxcaling</strong></td></tr>
+        <tr><td>低精度浮点训练/推理</td><td>FP16/BF16/FP8，高精度累加</td><td>NVIDIA <strong>TransformerEngine</strong></td></tr>
+        <tr><td>硬件乘加阵列</td><td>指数对齐 + 尾数整数化 + 整数 MAC + 移位/舍入/饱和</td><td>各类 AI 加速器（具体实现厂商自定义）</td></tr>
+      </tbody>
+    </table>
+    <figure class="figure">
+      <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="640" viewBox="0 0 1080 640" role="img" aria-label="数值表示与工业开源实现地图">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; }
+      .title { font: 700 24px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .sub { font: 400 15px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #475569; }
+      .card { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; }
+      .h { font: 700 17px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #0f172a; }
+      .small { font: 400 13px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #334155; }
+      .tag { font: 700 12px 'Segoe UI','Microsoft YaHei',Arial,sans-serif; fill: #ffffff; }
+      .blue { fill: #2563eb; }
+      .green { fill: #059669; }
+      .orange { fill: #d97706; }
+      .purple { fill: #7c3aed; }
+      .red { fill: #dc2626; }
+      .slate { fill: #475569; }
+    </style>
+  </defs>
+  <rect class="bg" width="1080" height="640"/>
+  <text class="title" x="40" y="42">概念 → 工业标准 / 开源实现地图</text>
+  <text class="sub" x="40" y="68">看任何硬件字段时，先判断它属于哪一类表示，再去找对应的行业惯例。</text>
+
+  <rect class="card" x="40" y="100" width="320" height="160" rx="12"/>
+  <rect class="blue" x="40" y="100" width="320" height="38" rx="12"/>
+  <rect class="blue" x="40" y="122" width="320" height="16"/>
+  <text class="tag" x="60" y="125">1 · 定点数 / Q 格式</text>
+  <text class="small" x="60" y="162">• ARM CMSIS-DSP：q15 / q31 乘法与饱和</text>
+  <text class="small" x="60" y="184">• TI Q-format：Qm.n / Q15.16 记法</text>
+  <text class="small" x="60" y="206">• DSP、MCU、音频/图像定点处理</text>
+  <text class="small" x="60" y="228">• 关键动作：乘后移位 + 舍入 + 饱和</text>
+
+  <rect class="card" x="380" y="100" width="320" height="160" rx="12"/>
+  <rect class="green" x="380" y="100" width="320" height="38" rx="12"/>
+  <rect class="green" x="380" y="122" width="320" height="16"/>
+  <text class="tag" x="400" y="125">2 · 量化整数推理</text>
+  <text class="small" x="400" y="162">• TensorFlow Lite：int8 + int32 bias</text>
+  <text class="small" x="400" y="184">• gemmlowp：multiplier + shift 定点乘</text>
+  <text class="small" x="400" y="206">• ONNX Runtime / PyTorch QDQ</text>
+  <text class="small" x="400" y="228">• real ≈ scale × (q − zero_point)</text>
+
+  <rect class="card" x="720" y="100" width="320" height="160" rx="12"/>
+  <rect class="orange" x="720" y="100" width="320" height="38" rx="12"/>
+  <rect class="orange" x="720" y="122" width="320" height="16"/>
+  <text class="tag" x="740" y="125">3 · 块浮点 / 微缩放</text>
+  <text class="small" x="740" y="162">• OCP MX：k=32，共享 E8M0 scale</text>
+  <text class="small" x="740" y="184">• llama.cpp / ggml Q4_0：32 元素共享 fp16 scale</text>
+  <text class="small" x="740" y="206">• microxcaling：MX 的 PyTorch 实现</text>
+  <text class="small" x="740" y="228">• 共享指数，尾数走整数/低精度通路</text>
+
+  <rect class="card" x="40" y="285" width="320" height="160" rx="12"/>
+  <rect class="purple" x="40" y="285" width="320" height="38" rx="12"/>
+  <rect class="purple" x="40" y="307" width="320" height="16"/>
+  <text class="tag" x="60" y="310">4 · 低精度浮点</text>
+  <text class="small" x="60" y="347">• IEEE 754：FP32 / FP16 / FP64</text>
+  <text class="small" x="60" y="369">• OCP FP8：E4M3 / E5M2</text>
+  <text class="small" x="60" y="391">• BF16 / TF32 / FP4 等变体</text>
+  <text class="small" x="60" y="413">• 动态点字段：显式编码指数宽度</text>
+
+  <rect class="card" x="380" y="285" width="320" height="160" rx="12"/>
+  <rect class="red" x="380" y="285" width="320" height="38" rx="12"/>
+  <rect class="red" x="380" y="307" width="320" height="16"/>
+  <text class="tag" x="400" y="310">5 · 硬件数据通路</text>
+  <text class="small" x="400" y="347">• 浮点/低精度输入 → 指数对齐</text>
+  <text class="small" x="400" y="369">• 尾数整数化 → 整数 MAC 阵列</text>
+  <text class="small" x="400" y="391">• 统一移位 → 舍入/饱和 → 定点 s32</text>
+  <text class="small" x="400" y="413">• 输出是“某个 Q 格式的整数”</text>
+
+  <rect class="card" x="720" y="285" width="320" height="160" rx="12"/>
+  <rect class="slate" x="720" y="285" width="320" height="38" rx="12"/>
+  <rect class="slate" x="720" y="307" width="320" height="16"/>
+  <text class="tag" x="740" y="310">6 · 读硬件文档时的防坑提醒</text>
+  <text class="small" x="740" y="347">• “定点浮点数”不是标准术语</text>
+  <text class="small" x="740" y="369">• Qm.n 中 m 是否含符号位不统一</text>
+  <text class="small" x="740" y="391">• 区分“小数位宽 f”与“移位量 S”</text>
+  <text class="small" x="740" y="413">• 注意舍入模式、饱和、负移位</text>
+
+  <rect class="card" x="40" y="475" width="1000" height="105" rx="12" style="fill:#f8fafc"/>
+  <text class="h" x="62" y="507">一句话记忆</text>
+  <text class="small" x="62" y="534">定点数：小数点固定，精度固定、范围有限；浮点数：小数点随指数移动，范围大、精度相对固定；</text>
+  <text class="small" x="62" y="556">块浮点/微缩放：一组数共享指数；AI 芯片常把低精度浮点乘法规约成“整数 MAC + 固定移位”的定点化数据通路。</text>
+  <text class="small" x="40" y="615">公开资料关键词：IEEE 754-2019、OCP FP8、OCP Microscaling Formats (MX) v1.0、ARM CMSIS-DSP、TensorFlow Lite quantization、gemmlowp、ggml/llama.cpp、microsoft/microxcaling。</text>
+</svg>
+      <figcaption class="caption">图 6：概念 → 工业标准 / 开源实现地图</figcaption>
+    </figure>
+
+    <h3>4.1 一个开源代码层面的对照</h3>
+    <p>在 <code>gemmlowp</code> / TFLite 的定点量化中，经常会看到这样的步骤：</p>
+    <pre><code>real_multiplier ≈ quantized_multiplier / 2^shift
+result = RoundingDivideByPOT(
+             SaturatingRoundingDoublingHighMul(x, quantized_multiplier),
+             shift
+         )</code></pre>
+    <ul>
+      <li><code>SaturatingRoundingDoublingHighMul</code>：两个 Q31 相乘后取高 32 位（相当于右移 31 位），并做舍入和饱和；</li>
+      <li><code>RoundingDivideByPOT</code>：再右移 <code>shift</code> 位并舍入；</li>
+      <li>这与硬件里的“整数乘 + 移位 + 舍入/饱和”是同一件事，只是用软件位运算实现。</li>
+    </ul>
+    <p>CMSIS-DSP 的 Q15 乘法更直接：</p>
+    <pre><code>q15_result = saturate_q15( (int32)a * b >> 15 )</code></pre>
+  </section>
+
+  <section id="s5">
+    <h2>5. 常见误解与阅读清单</h2>
+    <h3>5.1 常见误解</h3>
+    <ol>
+      <li><strong>“定点浮点数”</strong>：不是标准术语。先判断文档说的是定点、浮点、块浮点还是微缩放。</li>
+      <li><strong>把“小数位宽”当成“数值”</strong>：一个字段如果写“fixed point value”，可能实际含义是“小数位宽参数”，不是它本身是定点数。</li>
+      <li><strong>混淆“小数位宽 f”与“移位量 S”</strong>：二者通常满足 <code>S = 原始小数位宽 - f</code>；方向相反，<code>S</code> 越大输出小数位越少。</li>
+      <li><strong>忽略负移位</strong>：有些低精度乘法的移位量允许为负，表示左移（放大），要查有效范围。</li>
+      <li><strong>忽略舍入模式</strong>：RNE 与 half-up 在边界值上会差 1 LSB；跨版本/跨实现时要确认默认值和切换位。</li>
+      <li><strong>把饱和当溢出错误</strong>：定点输出通常饱和到目标范围；这与浮点的 Inf 语义不同，是有意设计。</li>
+      <li><strong>把流水线名字当数值格式</strong>：某些后处理流水线的名字带“定点”字样，但它处理的是多种数据类型，不等于“只做定点”。</li>
+    </ol>
+
+    <h3>5.2 看任何硬件 / 数值格式文档时的检查清单</h3>
+    <ul class="checklist">
+      <li>这个字段描述的是<strong>小数点位置、小数位宽、移位量，还是缩放因子</strong>？</li>
+      <li>输出是什么格式：s32 定点？FP32？低精度浮点？它的 <code>f</code> 是多少？</li>
+      <li>乘法后是右移还是左移？有效范围是多少？负值是否允许？</li>
+      <li>舍入模式是什么？饱和还是回绕？特殊值（NaN/Inf）怎么处理？</li>
+      <li>缩放是 per-tensor、per-channel 还是 per-block？块大小是多少？</li>
+      <li>这块数据是逐元素浮点语义，还是块浮点/共享指数语义？</li>
+    </ul>
+  </section>
+
+  <section id="s6">
+    <h2>6. 术语表</h2>
+    <table>
+      <thead><tr><th>术语</th><th>英文</th><th>含义</th></tr></thead>
+      <tbody>
+        <tr><td>定点数</td><td>Fixed-point</td><td>小数点固定，整数 + 约定小数位宽</td></tr>
+        <tr><td>浮点数</td><td>Floating-point</td><td>符号 + 指数 + 尾数，小数点位置动态</td></tr>
+        <tr><td>Q 格式</td><td>Q-format</td><td>定点数记法，如 Q15、Q31、Q15.16</td></tr>
+        <tr><td>块浮点</td><td>Block Floating Point (BFP)</td><td>一块数共享指数，块内用定点/整数尾数</td></tr>
+        <tr><td>微缩放</td><td>Microscaling (MX)</td><td>一块数共享 scale（如 E8M0），元素低精度</td></tr>
+        <tr><td>量化整数</td><td>Quantized Integer</td><td>用整数 + scale/zero_point 近似实数</td></tr>
+        <tr><td>舍入到最近偶数</td><td>Round to Nearest, ties to Even (RNE)</td><td>IEEE 754 默认舍入模式</td></tr>
+        <tr><td>饱和</td><td>Saturation</td><td>超出范围时钳位到最大/最小值</td></tr>
+        <tr><td>动态点字段</td><td>Dot field</td><td>低精度浮点中显式编码指数/尾数宽度分配的字段</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="s7">
+    <h2>7. 公开参考</h2>
+    <ul>
+      <li>IEEE 754-2019, <em>IEEE Standard for Floating-Point Arithmetic</em></li>
+      <li>OCP FP8 Specification（E4M3 / E5M2）</li>
+      <li>OCP Microscaling Formats (MX) Specification v1.0</li>
+      <li>ARM CMSIS-DSP（<code>arm_mult_q15</code> / <code>arm_mult_q31</code> 等）</li>
+      <li>TensorFlow Lite Quantization Specification；gemmlowp <code>fixedpoint.h</code></li>
+      <li>ONNX Runtime Quantization；PyTorch Quantization</li>
+      <li>ggml / llama.cpp 量化实现（Q4_0、Q4_K 等）</li>
+      <li>Microsoft microxcaling（OCP MX 的 PyTorch 实现）</li>
+      <li>NVIDIA TransformerEngine（FP8）</li>
+    </ul>
+  </section>
+
+  <div class="footer">
+    整理日期：2026-12-23 · 原理科普版（已脱敏）· 配图源文件位于 <code>assets/fixed_float/</code>
+  </div>
+</main>
+</body>
+</html>
